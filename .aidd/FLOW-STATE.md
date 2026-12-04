@@ -7,7 +7,7 @@
 - ID: normal
 - Profile: .aidd/NORMAL-FLOW.md
 - Status: active
-- Current step: init_commit_push
+- Current step: design_commit_push
 - Next action: /git-workflow
 
 ## Pending Switch
@@ -23,11 +23,11 @@
 
 | Step | Status | Evidence |
 |---|---|---|
-| init_commit_push | active | tool-receipt:base_branch |
+| design_commit_push | active | docs/superpowers/specs/2026-12-04-gc-swift-refund-demo-design.md |
 
 ## Enforcement
 
-- Revision: 9
+- Revision: 13
 - Runtime: .aidd/workflow-runtime/state.toml
-- Last event: completed:base_branch
+- Last event: completed:design
 - Next action is enforced by Claude hooks.
