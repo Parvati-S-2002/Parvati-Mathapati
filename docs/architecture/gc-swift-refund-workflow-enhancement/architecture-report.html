@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GC Swift Refund Workflow Enhancement — Architecture Review</title>
+<style>
+:root{--ink:#172033;--muted:#5c6575;--line:#dfe4ea;--paper:#fff;--wash:#f4f6f9;--accent:#2854d7;--good:#08795c;--good-bg:#eaf8f2;--warn:#9b5b00}*{box-sizing:border-box}body{margin:0;background:var(--wash);color:var(--ink);font:15px/1.55 system-ui,-apple-system,Segoe UI,sans-serif}main{max-width:1180px;margin:auto;padding:32px 20px 64px}header{background:linear-gradient(135deg,#172f70,#2854d7);color:white;padding:28px;border-radius:18px;box-shadow:0 12px 34px #172f7024}h1{margin:4px 0;font-size:clamp(28px,5vw,46px);line-height:1.1}h2{margin:0 0 18px;font-size:25px}h3{margin:3px 0 8px}h4{margin:18px 0 5px}section{margin-top:26px;background:var(--paper);padding:25px;border:1px solid var(--line);border-radius:16px}.eyebrow{text-transform:uppercase;letter-spacing:.1em;font-size:12px;font-weight:800}.meta{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}.badge,.status{display:inline-block;border-radius:999px;padding:4px 10px;background:#e9edf5;font-size:12px;font-weight:750}.recommended,.selected{background:var(--good-bg);color:var(--good);margin-left:6px}.approaches{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:18px}.approach,.decision{border:1px solid var(--line);border-radius:14px;padding:20px;background:white}.approach.is-recommended{border:2px solid var(--good);box-shadow:0 10px 28px #08795c18}.card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.summary{font-size:17px}.split,.matrix-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}.flow{display:grid;gap:7px;background:#f7f9fc;border-radius:10px;padding:12px;overflow:auto}.edge{display:flex;align-items:center;gap:8px;white-space:nowrap}.node{border:1px solid #cdd5e1;border-radius:8px;background:white;padding:7px 10px}.arrow{color:var(--accent);font-weight:900}.muted{color:var(--muted)}.score{border-top:1px solid var(--line);padding-top:12px}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}th{background:#f7f9fc}ul{padding-left:20px}.decision-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px}.diagram{overflow:auto;border:1px solid var(--line);border-radius:12px;background:#fbfcfe;padding:6px;margin:10px 0 18px}.diagram svg{display:block;max-width:none;font-family:inherit}.band.b0{fill:#f1f4fa}.band.b1{fill:#f8f9fc}.layer-name{font-size:12px;font-weight:800;fill:#5c6575;text-transform:uppercase;letter-spacing:.06em}.node-box{fill:#fff;stroke:#2854d7;stroke-width:1.5}.n-title{font-size:13px;font-weight:700;fill:#172033;text-anchor:middle}.n-detail{font-size:10.5px;fill:#5c6575;text-anchor:middle}.edge-line{fill:none;stroke-width:1.8}.edge-line.sync{stroke:#2854d7}.edge-line.async{stroke:#9b5b00;stroke-dasharray:7 4}.edge-line.data{stroke:#08795c;stroke-dasharray:2 4}.m-sync{fill:#2854d7}.m-async{fill:#9b5b00}.m-data{fill:#08795c}.edge-label{font-size:11px;fill:#172033;text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--muted)}.sw{display:inline-block;width:26px;height:0;border-top:2px solid;margin-right:6px;vertical-align:middle}.sw.sync{border-color:#2854d7}.sw.async{border-color:#9b5b00;border-top-style:dashed}.sw.data{border-color:#08795c;border-top-style:dotted}@media(max-width:600px){main{padding:14px 10px 40px}section,header{padding:18px;border-radius:12px}.edge{white-space:normal}}
+</style></head><body><main>
+<header><span class="eyebrow">Software architecture review</span><h1>GC Swift Refund Workflow Enhancement</h1><p>Refund workflow demo application (Node.js, React, PostgreSQL only) with simulated external systems · Architecture before planning and code</p><div class="meta"><span class="badge">Approved</span><span class="badge">Selected: ARCH-A</span></div></header>
+<section><h2>Executive summary</h2><p><strong>Selected direction:</strong> Single-instance modular monolith demo</p><p>One Node.js process with strict module boundaries, one PostgreSQL database, a React client, an in-process job runner and simulated external systems.</p><h3>Confirmed drivers</h3><ul><li>Scope: the application implements the whole refund workflow (Case Initiation, Zonal Operation, Refunding, Discrepancy-RTS, BM/ZM Approval, Refund Approval, 64VB Pending, HO OPS Finance, Payment Authorization, Exit) under one persistent WIN (BRD s4.6, BRULE-033).</li><li>Eight roles: Case Initiator, Zonal Operation user, Refunding user, DOA approving authority, Discrepancy-RTS user, HO OPS Finance user, DOA/Zonal table maintainer, Enquiry user (BRD s4.1).</li><li>DOA allocation is deterministic from matrix, band, branch, Major Class, LOB and voucher amount, with pool allocation (first to claim), no-match hold, maker-checker on DOA changes and segregation of duties (BRD BRULE-015 to BRULE-020).</li><li>Email approve or reject for Zonal Operation and DOA approvers: single-use link tied to approver and WIN, 48-hour expiry, identity verified, late or duplicate actions rejected, all actions audited (BRD BRULE-022).</li><li>Interactive lookups, voucher creation and deletion (all-or-nothing), balance hard-stop, duplicate-refund guard, end-of-day UTR update, 64VB rechecks, DMS archival after Exit, daily reconciliation, retry then exception queue owned by HO OPS Finance (BRD BR-004, BR-005, BR-017, BRULE-031).</li><li>Documents: at least one supporting document per case; PDF, JPG, PNG, DOC, DOCX, XLS, XLSX; 10 MB per file; 10 files per case; Refund Note PDF after Payment Voucher authorization (BRD BRULE-029).</li><li>Audit: append-only read-only Remark History with entry and completion times, user, decision, remarks and discrepancy reason; DOA change, voucher, email-action and segregation attempts recorded (BRD BR-014).</li><li>Developer scope decision: this is a demo application. The only dependencies are Node.js, React and PostgreSQL (with the PostgreSQL client driver for Node, which Node does not provide). Tests are included. External systems are simulated inside the application.</li><li>Developer decisions kept from the earlier review: React frontend, app-owned user accounts and passwords without MFA, local-disk case files with no backup, no cache, data and backups stay in the country of operation, indefinite retention, no named regulation.</li></ul><h3>Open questions</h3><p class='muted'>No unresolved questions.</p></section>
+<section id="detailed-flow"><h2>Detailed architecture flow</h2><p class="muted">One end-to-end picture of the selected (or currently recommended) architecture: layers top to bottom, with every component and how requests, background work, and data move between them.</p><h3>Detailed architecture flow — ARCH-A single-instance demo</h3><div class='legend'><span><i class='sw sync'></i>Synchronous call</span><span><i class='sw async'></i>Asynchronous / queued</span><span><i class='sw data'></i>Data read/write</span></div><div class='diagram'><svg xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Detailed architecture flow — ARCH-A single-instance demo' viewBox='0 0 1504 704' width='1504' height='704'><defs><marker id='arrow-sync' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path class='m-sync' d='M0,0 L10,5 L0,10 z'/></marker><marker id='arrow-async' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path class='m-async' d='M0,0 L10,5 L0,10 z'/></marker><marker id='arrow-data' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path class='m-data' d='M0,0 L10,5 L0,10 z'/></marker></defs><rect class='band b0' x='0' y='-12' width='1504' height='136' rx='10'/><text class='layer-name' x='14' y='60'>Clients</text><rect class='band b1' x='0' y='136' width='1504' height='136' rx='10'/><text class='layer-name' x='14' y='208'>Node.js process (…</text><rect class='band b0' x='0' y='284' width='1504' height='136' rx='10'/><text class='layer-name' x='14' y='356'>Node.js process (…</text><rect class='band b1' x='0' y='432' width='1504' height='136' rx='10'/><text class='layer-name' x='14' y='504'>Simulated systems</text><rect class='band b0' x='0' y='580' width='1504' height='136' rx='10'/><text class='layer-name' x='14' y='652'>Data</text><path class='edge-line sync' marker-end='url(#arrow-sync)' d='M810,88 C810,134 334,126 334,172'/><text class='edge-label' x='572' y='130'>HTTP JSON</text><path class='edge-line sync' marker-end='url(#arrow-sync)' d='M350,172 C350,126 564,126 564,172'/><text class='edge-label' x='457' y='138'>workstep commands</text><path class='edge-line sync' marker-end='url(#arrow-sync)' d='M580,172 C580,126 810,126 810,172'/><text class='edge-label' x='695' y='138'>allocate approver</text><path class='edge-line sync' marker-end='url(#arrow-sync)' d='M596,172 C596,126 1040,126 1040,172'/><text class='edge-label' x='818' y='138'>case state</text><path class='edge-line sync' marker-end='url(#arrow-sync)' d='M366,172 C366,126 1270,126 1270,172'/><text class='edge-label' x='818' y='138'>reference data</text><path class='edge-line sync' marker-end='url(#arrow-sync)' d='M572,236 C572,282 227,274 227,320'/><text class='edge-label' x='400' y='278'>voucher actions</text><path class='edge-line data' marker-end='url(#arrow-data)' d='M588,236 C588,282 925,274 925,320'/><text class='edge-label' x='756' y='278'>Remark History row</text><path class='edge-line sync' marker-end='url(#arrow-sync)' d='M334,236 C334,282 465,274 465,320'/><text class='edge-label' x='400' y='278'>upload, download</text><path class='edge-line data' marker-end='url(#arrow-data)' d='M465,384 C465,430 925,570 925,616'/><text class='edge-label' x='695' y='500'>case files</text><path class='edge-line data' marker-end='url(#arrow-data)' d='M1040,236 C1040,282 679,570 679,616'/><text class='edge-label' x='860' y='426'>case data</text><path class='edge-line data' marker-end='url(#arrow-data)' d='M925,384 C925,430 695,570 695,616'/><text class='edge-label' x='810' y='500'>append-only rows</text><path class='edge-line data' marker-end='url(#arrow-data)' d='M1385,384 C1385,430 711,570 711,616'/><text class='edge-label' x='1048' y='500'>poll jobs, outbox</text><path class='edge-line sync' marker-end='url(#arrow-sync)' d='M243,320 C243,274 1139,274 1139,320'/><text class='edge-label' x='691' y='286'>voucher calls</text><path class='edge-line async' marker-end='url(#arrow-async)' d='M695,320 C695,274 1155,274 1155,320'/><text class='edge-label' x='925' y='286'>emails and sync</text><path class='edge-line async' marker-end='url(#arrow-async)' d='M1385,320 C1385,274 1171,274 1171,320'/><text class='edge-label' x='1278' y='286'>retries, EOD, archival</text><path class='edge-line sync' marker-end='url(#arrow-sync)' d='M1131,384 C1131,430 235,422 235,468'/><text class='edge-label' x='683' y='426'>lookups, vouchers, 64VB</text><path class='edge-line sync' marker-end='url(#arrow-sync)' d='M1147,384 C1147,430 465,422 465,468'/><text class='edge-label' x='806' y='426'>payment approval</text><path class='edge-line async' marker-end='url(#arrow-async)' d='M1163,384 C1163,430 925,422 925,468'/><text class='edge-label' x='1044' y='426'>archive after Exit</text><path class='edge-line async' marker-end='url(#arrow-async)' d='M1179,384 C1179,430 1155,422 1155,468'/><text class='edge-label' x='1167' y='426'>notification emails</text><path class='edge-line sync' marker-end='url(#arrow-sync)' d='M695,468 C695,422 350,282 350,236'/><text class='edge-label' x='522' y='352'>signed approve/reject</text><path class='edge-line async' marker-end='url(#arrow-async)' d='M1385,468 C1385,422 366,282 366,236'/><text class='edge-label' x='876' y='352'>end-of-day UTR</text><g><title>Staff UI for 8 roles; renders server form metadata</title><rect class='node-box' x='715' y='24' width='190' height='64' rx='10'/><text class='n-title' x='810' y='44'>React SPA</text><text class='n-detail' x='810' y='79'>Staff UI for 8 roles; renders…</text></g><g><title>Rate limits, tokens, RBAC</title><rect class='node-box' x='255' y='172' width='190' height='64' rx='10'/><text class='n-title' x='350' y='192'>HTTP API and auth</text><text class='n-detail' x='350' y='227'>Rate limits, tokens, RBAC</text></g><g><title>State machine, one tx per transition</title><rect class='node-box' x='485' y='172' width='190' height='64' rx='10'/><text class='n-title' x='580' y='192'>Workflow module</text><text class='n-detail' x='580' y='227'>State machine, one tx per…</text></g><g><title>Matrix, bands, pool, maker-checker</title><rect class='node-box' x='715' y='172' width='190' height='64' rx='10'/><text class='n-title' x='810' y='192'>DOA module</text><text class='n-detail' x='810' y='227'>Matrix, bands, pool, maker-…</text></g><g><title>WIN, duplicate guard</title><rect class='node-box' x='945' y='172' width='190' height='64' rx='10'/><text class='n-title' x='1040' y='192'>Cases and receipts</text><text class='n-detail' x='1040' y='227'>WIN, duplicate guard</text></g><g><title>Branch, LOB, IMD, SM</title><rect class='node-box' x='1175' y='172' width='190' height='64' rx='10'/><text class='n-title' x='1270' y='192'>Masters and config</text><text class='n-detail' x='1270' y='227'>Branch, LOB, IMD, SM</text></g><g><title>Create, status, delete, UTR</title><rect class='node-box' x='140' y='320' width='190' height='64' rx='10'/><text class='n-title' x='235' y='340'>Vouchers and payments</text><text class='n-detail' x='235' y='375'>Create, status, delete, UTR</text></g><g><title>Quarantine, checks, Refund Note PDF</title><rect class='node-box' x='370' y='320' width='190' height='64' rx='10'/><text class='n-title' x='465' y='340'>Documents</text><text class='n-detail' x='465' y='375'>Quarantine, checks, Refund…</text></g><g><title>Single-use 48h tokens</title><rect class='node-box' x='600' y='320' width='190' height='64' rx='10'/><text class='n-title' x='695' y='340'>Email approval</text><text class='n-detail' x='695' y='375'>Single-use 48h tokens</text></g><g><title>Append-only Remark History</title><rect class='node-box' x='830' y='320' width='190' height='64' rx='10'/><text class='n-title' x='925' y='340'>Audit</text><text class='n-detail' x='925' y='375'>Append-only Remark History</text></g><g><title>Timeout, retry, breaker</title><rect class='node-box' x='1060' y='320' width='190' height='64' rx='10'/><text class='n-title' x='1155' y='340'>Integrations module</text><text class='n-detail' x='1155' y='375'>Timeout, retry, breaker</text></g><g><title>Outbox, retries, EOD, 64VB, reconciliation</title><rect class='node-box' x='1290' y='320' width='190' height='64' rx='10'/><text class='n-title' x='1385' y='340'>Job runner (timer)</text><text class='n-detail' x='1385' y='375'>Outbox, retries, EOD, 64VB,…</text></g><g><title>Balance, policy, voucher, 64VB</title><rect class='node-box' x='140' y='468' width='190' height='64' rx='10'/><text class='n-title' x='235' y='488'>P Asia / TCS Bancs sim</text><text class='n-detail' x='235' y='523'>Balance, policy, voucher, 64VB</text></g><g><title>Payment approval</title><rect class='node-box' x='370' y='468' width='190' height='64' rx='10'/><text class='n-title' x='465' y='488'>PAsia sim</text><text class='n-detail' x='465' y='523'>Payment approval</text></g><g><title>Signed approve/reject</title><rect class='node-box' x='600' y='468' width='190' height='64' rx='10'/><text class='n-title' x='695' y='488'>Salesforce sim</text><text class='n-detail' x='695' y='523'>Signed approve/reject</text></g><g><title>Local folder</title><rect class='node-box' x='830' y='468' width='190' height='64' rx='10'/><text class='n-title' x='925' y='488'>DMS sim</text><text class='n-detail' x='925' y='523'>Local folder</text></g><g><title>Table shown in UI</title><rect class='node-box' x='1060' y='468' width='190' height='64' rx='10'/><text class='n-title' x='1155' y='488'>Email outbox</text><text class='n-detail' x='1155' y='523'>Table shown in UI</text></g><g><title>End-of-day update</title><rect class='node-box' x='1290' y='468' width='190' height='64' rx='10'/><text class='n-title' x='1385' y='488'>UTR trigger</text><text class='n-detail' x='1385' y='523'>End-of-day update</text></g><g><title>Cases, jobs, audit, refresh tokens, masters</title><rect class='node-box' x='600' y='616' width='190' height='64' rx='10'/><text class='n-title' x='695' y='636'>PostgreSQL</text><text class='n-detail' x='695' y='671'>Cases, jobs, audit, refresh…</text></g><g><title>Case files, no backup</title><rect class='node-box' x='830' y='616' width='190' height='64' rx='10'/><text class='n-title' x='925' y='636'>Local file disk</text><text class='n-detail' x='925' y='671'>Case files, no backup</text></g></svg></div><h4>Components in this diagram</h4><table><thead><tr><th>Component</th><th>Layer</th><th>Responsibility</th></tr></thead><tbody><tr><td>React SPA</td><td>Clients</td><td>Staff UI for 8 roles; renders server form metadata</td></tr><tr><td>HTTP API and auth</td><td>Node.js process (1)</td><td>Rate limits, tokens, RBAC</td></tr><tr><td>Workflow module</td><td>Node.js process (1)</td><td>State machine, one tx per transition</td></tr><tr><td>DOA module</td><td>Node.js process (1)</td><td>Matrix, bands, pool, maker-checker</td></tr><tr><td>Cases and receipts</td><td>Node.js process (1)</td><td>WIN, duplicate guard</td></tr><tr><td>Masters and config</td><td>Node.js process (1)</td><td>Branch, LOB, IMD, SM</td></tr><tr><td>Vouchers and payments</td><td>Node.js process (2)</td><td>Create, status, delete, UTR</td></tr><tr><td>Documents</td><td>Node.js process (2)</td><td>Quarantine, checks, Refund Note PDF</td></tr><tr><td>Email approval</td><td>Node.js process (2)</td><td>Single-use 48h tokens</td></tr><tr><td>Audit</td><td>Node.js process (2)</td><td>Append-only Remark History</td></tr><tr><td>Integrations module</td><td>Node.js process (2)</td><td>Timeout, retry, breaker</td></tr><tr><td>Job runner (timer)</td><td>Node.js process (2)</td><td>Outbox, retries, EOD, 64VB, reconciliation</td></tr><tr><td>P Asia / TCS Bancs sim</td><td>Simulated systems</td><td>Balance, policy, voucher, 64VB</td></tr><tr><td>PAsia sim</td><td>Simulated systems</td><td>Payment approval</td></tr><tr><td>Salesforce sim</td><td>Simulated systems</td><td>Signed approve/reject</td></tr><tr><td>DMS sim</td><td>Simulated systems</td><td>Local folder</td></tr><tr><td>Email outbox</td><td>Simulated systems</td><td>Table shown in UI</td></tr><tr><td>UTR trigger</td><td>Simulated systems</td><td>End-of-day update</td></tr><tr><td>PostgreSQL</td><td>Data</td><td>Cases, jobs, audit, refresh tokens, masters</td></tr><tr><td>Local file disk</td><td>Data</td><td>Case files, no backup</td></tr></tbody></table></section>
+<section><h2>Architecture approaches</h2><p class="muted">All credible approaches remain visible. The recommendation is emphasized, not hidden from comparison.</p><div class="approaches">
+            <article class="approach is-recommended" data-approach-id="ARCH-A" data-recommended="true">
+              <div class="card-head"><div><span class="eyebrow">ARCH-A</span><h3>Single-instance modular monolith demo</h3></div><div><span class='badge recommended'>Recommended</span><span class='badge selected'>Selected</span></div></div>
+              <p class="summary">One Node.js process with strict module boundaries, one PostgreSQL database, a React client, an in-process job runner and simulated external systems.</p>
+              <p><strong>Fit:</strong> Fits a demo restricted to Node.js, React and PostgreSQL while keeping the transactional guarantees the BRD needs.</p>
+              <div class="split"><div><h4>Advantages</h4><ul><li>State, audit and job commit in one transaction.</li><li>Duplicate guard and first-to-claim enforced by database constraints.</li><li>Smallest dependency set and fewest components.</li></ul></div><div><h4>Trade-offs</h4><ul><li>No redundancy or scaling.</li><li>Simulated integrations are unverified against real systems.</li><li>Hand-written HTTP, validation, PDF and job code.</li></ul></div></div>
+              <h4>Principal risks</h4><ul><li>Local-disk files are lost on disk failure.</li><li>No malware scanning and no MFA.</li></ul>
+              <h4>Compact flow</h4><div class="flow" data-flow="ARCH-A"><div class='edge'><span class='node'>React SPA</span><span class='arrow' aria-hidden='true'>→</span><span class='node'>Node.js application</span></div><div class='edge'><span class='node'>Node.js application</span><span class='arrow' aria-hidden='true'>→</span><span class='node'>PostgreSQL</span></div><div class='edge'><span class='node'>Node.js application</span><span class='arrow' aria-hidden='true'>→</span><span class='node'>Local file disk</span></div><div class='edge'><span class='node'>Job runner (timer)</span><span class='arrow' aria-hidden='true'>→</span><span class='node'>PostgreSQL</span></div><div class='edge'><span class='node'>Job runner (timer)</span><span class='arrow' aria-hidden='true'>→</span><span class='node'>Simulated external systems</span></div></div>
+              <p class="score"><strong>Weighted score:</strong> 4.05 / 5</p>
+            </article>
+            
+            <article class="approach" data-approach-id="ARCH-B" data-recommended="false">
+              <div class="card-head"><div><span class="eyebrow">ARCH-B</span><h3>Service-oriented with a broker</h3></div><div><span class='badge'>Alternative</span></div></div>
+              <p class="summary">Workflow, integration and document services with a message broker.</p>
+              <p><strong>Fit:</strong> Only if integrations or documents must scale or release independently; it needs components outside the dependency rule.</p>
+              <div class="split"><div><h4>Advantages</h4><ul><li>Isolated integrations.</li><li>Independent scaling.</li></ul></div><div><h4>Trade-offs</h4><ul><li>Distributed transactions for voucher deletion.</li><li>Needs a broker, outside the demo rule.</li></ul></div></div>
+              <h4>Principal risks</h4><ul><li>Inconsistent state across services.</li></ul>
+              <h4>Compact flow</h4><div class="flow" data-flow="ARCH-B"><div class='edge'><span class='node'>React SPA</span><span class='arrow' aria-hidden='true'>→</span><span class='node'>API gateway</span></div><div class='edge'><span class='node'>API gateway</span><span class='arrow' aria-hidden='true'>→</span><span class='node'>Workflow service</span></div><div class='edge'><span class='node'>Workflow service</span><span class='arrow' aria-hidden='true'>→</span><span class='node'>Message broker</span></div><div class='edge'><span class='node'>Message broker</span><span class='arrow' aria-hidden='true'>→</span><span class='node'>Integration service</span></div></div>
+              <p class="score"><strong>Weighted score:</strong> 3.50 / 5</p>
+            </article>
+            
+            <article class="approach" data-approach-id="ARCH-C" data-recommended="false">
+              <div class="card-head"><div><span class="eyebrow">ARCH-C</span><h3>Monolith on an external workflow engine</h3></div><div><span class='badge'>Alternative</span></div></div>
+              <p class="summary">A separate BPM engine runs the routes.</p>
+              <p><strong>Fit:</strong> Only if business users must change routes without a release; the engine is outside the demo dependency rule.</p>
+              <div class="split"><div><h4>Advantages</h4><ul><li>Routes editable as a model.</li></ul></div><div><h4>Trade-offs</h4><ul><li>A second runtime and persistence layer.</li><li>Engine and application state cannot share a transaction.</li></ul></div></div>
+              <h4>Principal risks</h4><ul><li>State drift on partial failure.</li></ul>
+              <h4>Compact flow</h4><div class="flow" data-flow="ARCH-C"><div class='edge'><span class='node'>React SPA</span><span class='arrow' aria-hidden='true'>→</span><span class='node'>Application</span></div><div class='edge'><span class='node'>Application</span><span class='arrow' aria-hidden='true'>→</span><span class='node'>Workflow engine</span></div><div class='edge'><span class='node'>Workflow engine</span><span class='arrow' aria-hidden='true'>→</span><span class='node'>Engine database</span></div></div>
+              <p class="score"><strong>Weighted score:</strong> 3.60 / 5</p>
+            </article>
+            </div></section>
+<section><h2>Weighted decision matrix</h2>
+      <div class="matrix-grid">
+        <table><thead><tr><th>Criterion</th><th>Weight</th></tr></thead><tbody><tr><td>Financial-state consistency and integrity</td><td>25%</td></tr><tr><td>Security and auditability</td><td>20%</td></tr><tr><td>Availability and recoverability</td><td>15%</td></tr><tr><td>Operational simplicity</td><td>15%</td></tr><tr><td>Integration resilience</td><td>10%</td></tr><tr><td>Change flexibility</td><td>10%</td></tr><tr><td>Testability</td><td>5%</td></tr></tbody></table>
+        <table><thead><tr><th>ARCH-A</th><th>ARCH-B</th><th>ARCH-C</th></tr></thead><tbody><tr><td>4.05 / 5</td><td>3.50 / 5</td><td>3.60 / 5</td></tr></tbody></table>
+      </div>
+      <p class="muted">Status: approved; approved by developer (weights approved earlier in this review).</p>
+    </section>
+<section><h2>Decision register</h2><div class="decision-grid">
+            <article class="decision" data-decision-id="DEC-001">
+              <div class="card-head"><h3>Availability target</h3><span class="eyebrow">DEC-001</span></div>
+              <p><strong>Decision:</strong> Demo availability: one application process and one PostgreSQL instance. No redundant instances, load balancer or database standby. A restart is acceptable.</p>
+              <p><strong>Rationale:</strong> The developer reduced the scope to a demo.</p>
+              <h4>Guardrails</h4><ul><li>Application state is kept in PostgreSQL, not in process memory, so a restart loses nothing committed.</li></ul>
+              <h4>Reconsider when</h4><ul><li>Before any production use, move to redundant stateless instances and a database standby.</li></ul>
+            </article>
+            
+            <article class="decision" data-decision-id="DEC-002">
+              <div class="card-head"><h3>Scale design point</h3><span class="eyebrow">DEC-002</span></div>
+              <p><strong>Decision:</strong> Demo scale: a handful of concurrent users and a seeded set of cases. No capacity engineering or load testing is performed; the schema keeps the indexes needed for the DOA pool, receipt link and Remark History by WIN.</p>
+              <p><strong>Rationale:</strong> Demo use.</p>
+              <h4>Guardrails</h4><ul><li>Index the DOA pool queue, receipt-to-WIN link and Remark History by WIN.</li></ul>
+              <h4>Reconsider when</h4><ul><li>Revisit before production, when users exceed about 100 or daily cases exceed about 1,000.</li></ul>
+            </article>
+            
+            <article class="decision" data-decision-id="DEC-003">
+              <div class="card-head"><h3>Latency target</h3><span class="eyebrow">DEC-003</span></div>
+              <p><strong>Decision:</strong> Application work p95 at or below 1 second. Simulated external lookups answer immediately by default with a configurable delay and failure switch; external calls keep a 10-second timeout and fail safe with a retry action.</p>
+              <p><strong>Rationale:</strong> Keeps the BRD behaviour testable in a demo.</p>
+              <h4>Guardrails</h4><ul><li>Every external call goes through the integrations module with an explicit timeout.</li></ul>
+              <h4>Reconsider when</h4><ul><li>Revisit with real systems.</li></ul>
+            </article>
+            
+            <article class="decision" data-decision-id="DEC-004">
+              <div class="card-head"><h3>Recovery point objective</h3><span class="eyebrow">DEC-004</span></div>
+              <p><strong>Decision:</strong> No automated backup. The demo database is rebuilt from a seed script; committed demo data after the last seed may be lost.</p>
+              <p><strong>Rationale:</strong> Demo data is disposable.</p>
+              <h4>Guardrails</h4><ul><li>A seed script recreates schema, masters, users and sample cases.</li></ul>
+              <h4>Reconsider when</h4><ul><li>Add point-in-time recovery before holding real data.</li></ul>
+            </article>
+            
+            <article class="decision" data-decision-id="DEC-005">
+              <div class="card-head"><h3>System style</h3><span class="eyebrow">DEC-005</span></div>
+              <p><strong>Decision:</strong> Modular monolith in one Node.js process using only Node built-in modules: workflow, DOA allocation, cases and receipts, vouchers and payments, documents, notifications and email approval, audit, masters and configuration, integrations, and an in-process job runner.</p>
+              <p><strong>Rationale:</strong> Strong transactional needs across worksteps and audit, and a single dependency set.</p>
+              <h4>Guardrails</h4><ul><li>Modules call each other only through documented public interfaces.</li><li>A module must not read or write another module&#x27;s private tables.</li><li>External systems are reached only through the integrations module.</li></ul>
+              <h4>Reconsider when</h4><ul><li>Split a module into a service only if it needs independent scaling or release.</li></ul>
+            </article>
+            
+            <article class="decision" data-decision-id="DEC-006">
+              <div class="card-head"><h3>Frontend rendering model</h3><span class="eyebrow">DEC-006</span></div>
+              <p><strong>Decision:</strong> React single-page application served as static files and written without JSX (React.createElement) so no bundler or transpiler is needed. It consumes a JSON API.</p>
+              <p><strong>Rationale:</strong> React is specified by the developer; no other frontend dependency is allowed.</p>
+              <h4>Guardrails</h4><ul><li>Every submit is revalidated and authorized on the server.</li></ul>
+              <h4>Reconsider when</h4><ul><li>Add a build tool only if the one-dependency rule is lifted.</li></ul>
+            </article>
+            
+            <article class="decision" data-decision-id="DEC-007">
+              <div class="card-head"><h3>Form rules contract</h3><span class="eyebrow">DEC-007</span></div>
+              <p><strong>Decision:</strong> The API returns, per case and workstep, each field&#x27;s visibility, editability, mandatory state and messages. React renders from it and the server revalidates every submit, including read-only inheritance.</p>
+              <p><strong>Rationale:</strong> Per-workstep rules and exact validation messages exist once.</p>
+              <h4>Guardrails</h4><ul><li>Do not duplicate validation or editability rules in React components.</li><li>Exact validation messages live on the server only.</li></ul>
+              <h4>Reconsider when</h4><p class='muted'>None recorded</p>
+            </article>
+            
+            <article class="decision" data-decision-id="DEC-008">
+              <div class="card-head"><h3>Workflow orchestration</h3><span class="eyebrow">DEC-008</span></div>
+              <p><strong>Decision:</strong> Embedded state machine: explicit worksteps and allowed transitions in the workflow module; each transition committed in one database transaction with its Remark History row.</p>
+              <p><strong>Rationale:</strong> Routes are fixed by business rules; audit must commit atomically with the transition.</p>
+              <h4>Guardrails</h4><ul><li>A WIN changes workstep only through the workflow module&#x27;s transition function.</li><li>Every transition writes Remark History in the same transaction.</li></ul>
+              <h4>Reconsider when</h4><ul><li>Reconsider a workflow engine if business users must change routes without a release.</li></ul>
+            </article>
+            
+            <article class="decision" data-decision-id="DEC-009">
+              <div class="card-head"><h3>Primary data store</h3><span class="eyebrow">DEC-009</span></div>
+              <p><strong>Decision:</strong> PostgreSQL with ACID transactions, accessed through the node-postgres (pg) driver, the one supporting package because Node has no built-in PostgreSQL client. Unique constraint on receipt-to-active-WIN link for the duplicate-refund guard; conditional update for first-to-claim; foreign keys for audit links; single organisation.</p>
+              <p><strong>Rationale:</strong> The duplicate guard, claim race, maker-checker and all-or-nothing state changes need hard guarantees.</p>
+              <h4>Guardrails</h4><ul><li>Concurrency-critical rules are enforced by database constraints.</li><li>Schema changes go through versioned SQL migration files run by a small script.</li></ul>
+              <h4>Reconsider when</h4><ul><li>Revisit partitioning if Remark History size breaches the latency target.</li></ul>
+            </article>
+            
+            <article class="decision" data-decision-id="DEC-010">
+              <div class="card-head"><h3>Background work mechanism</h3><span class="eyebrow">DEC-010</span></div>
+              <p><strong>Decision:</strong> A PostgreSQL job table polled by a timer in the same Node process using row locks (FOR UPDATE SKIP LOCKED). Jobs and outgoing events are written in the same transaction as the state change (transactional outbox). Retries use exponential backoff, then an exception-queue table owned by HO OPS Finance. The same timer runs the end-of-day UTR step, 64VB checks and the daily reconciliation. Handlers are idempotent by WIN and reference.</p>
+              <p><strong>Rationale:</strong> No job library is allowed; a database table keeps jobs transactional.</p>
+              <h4>Guardrails</h4><ul><li>Background handlers must be idempotent.</li><li>Never enqueue a job outside the transaction that changed the state.</li></ul>
+              <h4>Reconsider when</h4><ul><li>Reconsider a broker if job volume degrades the database.</li></ul>
+            </article>
+            
+            <article class="decision" data-decision-id="DEC-011">
+              <div class="card-head"><h3>Active-case file storage and checks</h3><span class="eyebrow">DEC-011</span></div>
+              <p><strong>Decision:</strong> Files are stored on the local disk of the single application instance, written first to a quarantine folder and released after type and size checks (allowed formats, 10 MB, 10 files). No malware scan is performed in the demo.</p>
+              <p><strong>Rationale:</strong> A scanner is an extra dependency that the demo rule excludes.</p>
+              <h4>Guardrails</h4><ul><li>File access is authorised through the application, never by direct path.</li><li>Metadata (WIN, name, size, hash, state) is stored in the database.</li></ul>
+              <h4>Reconsider when</h4><ul><li>Add malware scanning and shared or backed-up storage before real documents are used.</li></ul>
+            </article>
+            
+            <article class="decision" data-decision-id="DEC-012">
+              <div class="card-head"><h3>Authentication and credential ownership</h3><span class="eyebrow">DEC-012</span></div>
+              <p><strong>Decision:</strong> App-owned user accounts. Passwords are hashed with scrypt from Node&#x27;s crypto module with complexity and lockout rules; a user-administrator role manages accounts. Access tokens are HMAC-SHA256-signed (JWT format built with Node crypto) and last 10 minutes; a revocable refresh-token row in PostgreSQL lets lockout or account disable take effect within 10 minutes. No MFA.</p>
+              <p><strong>Rationale:</strong> Developer chose app-owned accounts and no extra libraries. This extends the BRD scope (OOS-007).</p>
+              <h4>Guardrails</h4><ul><li>Never store or log plaintext passwords.</li><li>Login, reset and account changes are audited and rate limited.</li></ul>
+              <h4>Reconsider when</h4><ul><li>Add MFA if the demo is promoted to real use.</li></ul>
+            </article>
+            
+            <article class="decision" data-decision-id="DEC-013">
+              <div class="card-head"><h3>Email approval action design</h3><span class="eyebrow">DEC-013</span></div>
+              <p><strong>Decision:</strong> Salesforce is simulated inside the application. A simulator endpoint behaves like Salesforce calling a signed GC Swift API; GC Swift generates the token, owns single-use and 48-hour expiry state, verifies the signed call, the WIN and the approver, and audits every action. The simulated email is a row in an outbox table shown in the UI.</p>
+              <p><strong>Rationale:</strong> Keeps the BRD behaviour without real external systems.</p>
+              <h4>Guardrails</h4><ul><li>The API verifies signature, WIN, approver and expiry before applying a decision.</li></ul>
+              <h4>Reconsider when</h4><ul><li>Replace the simulator with the real Salesforce and email service for production.</li></ul>
+            </article>
+            
+            <article class="decision" data-decision-id="DEC-014">
+              <div class="card-head"><h3>Case-file recovery policy</h3><span class="eyebrow">DEC-014</span></div>
+              <p><strong>Decision:</strong> No backup of case files. A stored file that cannot be found raises a missing-evidence flag; approval and finance actions are blocked until the Case Initiator re-uploads; the loss is audited.</p>
+              <p><strong>Rationale:</strong> Developer chose no file backup.</p>
+              <h4>Guardrails</h4><ul><li>A file existence and hash check runs when a case enters each approval workstep.</li></ul>
+              <h4>Reconsider when</h4><ul><li>Add file backup if real documents are used.</li></ul>
+            </article>
+            
+            <article class="decision" data-decision-id="DEC-015">
+              <div class="card-head"><h3>Caching</h3><span class="eyebrow">DEC-015</span></div>
+              <p><strong>Decision:</strong> No cache. Reference data and DOA and Zonal tables are indexed and read live from PostgreSQL.</p>
+              <p><strong>Rationale:</strong> Demo scale.</p>
+              <h4>Guardrails</h4><ul><li>Never cache DOA or Zonal Operation tables.</li></ul>
+              <h4>Reconsider when</h4><ul><li>Add a cache only if p95 app work exceeds 1 second because of reference reads.</li></ul>
+            </article>
+            
+            <article class="decision" data-decision-id="DEC-016">
+              <div class="card-head"><h3>Rate limiting and abuse protection</h3><span class="eyebrow">DEC-016</span></div>
+              <p><strong>Decision:</strong> Per-account and per-IP limits with lockout on login and password reset, per-source limits on the email-action API, and per-user limits on uploads, implemented with in-memory counters in the single process.</p>
+              <p><strong>Rationale:</strong> App-owned credentials make login the main abuse path; a single process makes in-memory counters sufficient.</p>
+              <h4>Guardrails</h4><ul><li>Limits are configurable and lockouts are audited.</li></ul>
+              <h4>Reconsider when</h4><ul><li>Move counters to the database if more than one instance is run.</li></ul>
+            </article>
+            
+            <article class="decision" data-decision-id="DEC-017">
+              <div class="card-head"><h3>Retention, deletion and residency</h3><span class="eyebrow">DEC-017</span></div>
+              <p><strong>Decision:</strong> Retain case, audit and document data indefinitely with no purge job. Data stays in the country of operation.</p>
+              <p><strong>Rationale:</strong> No period supplied; audit must not be lost.</p>
+              <h4>Guardrails</h4><ul><li>Nothing deletes business records; only a Payment Voucher is deleted under the BRD rule, audited.</li></ul>
+              <h4>Reconsider when</h4><ul><li>Add a purge job when a retention period is set.</li></ul>
+            </article>
+            
+            <article class="decision" data-decision-id="DEC-018">
+              <div class="card-head"><h3>Workload distribution and scaling</h3><span class="eyebrow">DEC-018</span></div>
+              <p><strong>Decision:</strong> A single application process. No load balancer and no scaling.</p>
+              <p><strong>Rationale:</strong> Demo scope.</p>
+              <h4>Guardrails</h4><ul><li>Do not assume more than one process: in-memory counters and the timer-driven job runner are single-process.</li></ul>
+              <h4>Reconsider when</h4><ul><li>Revisit before production use.</li></ul>
+            </article>
+            
+            <article class="decision" data-decision-id="DEC-019">
+              <div class="card-head"><h3>Integration resilience</h3><span class="eyebrow">DEC-019</span></div>
+              <p><strong>Decision:</strong> All external systems sit behind interfaces in the integrations module and are simulated. The simulators answer with configurable delay and failure switches. Calls use a 10-second timeout; background retries use 5 attempts with exponential backoff, then the exception queue; a simple circuit breaker opens after 5 consecutive failures for 60 seconds.</p>
+              <p><strong>Rationale:</strong> Keeps resilience behaviour demonstrable without real systems.</p>
+              <h4>Guardrails</h4><ul><li>Simulators implement exactly the interfaces the real integrations will use.</li></ul>
+              <h4>Reconsider when</h4><ul><li>Replace simulators with real integrations for production.</li></ul>
+            </article>
+            
+            <article class="decision" data-decision-id="DEC-020">
+              <div class="card-head"><h3>Observability and operations</h3><span class="eyebrow">DEC-020</span></div>
+              <p><strong>Decision:</strong> Structured JSON log lines on standard output carrying WIN and request ids, a health endpoint, and the exception queue, 64VB ageing and reconciliation differences shown in the application. No metrics, alerting or tracing stack.</p>
+              <p><strong>Rationale:</strong> The demo rule excludes monitoring tools.</p>
+              <h4>Guardrails</h4><ul><li>Logs never contain passwords or tokens.</li><li>Remark History stays business data separate from logs.</li></ul>
+              <h4>Reconsider when</h4><ul><li>Add metrics and alerts before production.</li></ul>
+            </article>
+            
+            <article class="decision" data-decision-id="DEC-021">
+              <div class="card-head"><h3>Recovery time objective</h3><span class="eyebrow">DEC-021</span></div>
+              <p><strong>Decision:</strong> Manual restart and database restore from the seed script; no failover.</p>
+              <p><strong>Rationale:</strong> Demo scope.</p>
+              <h4>Guardrails</h4><p class='muted'>None recorded</p>
+              <h4>Reconsider when</h4><ul><li>Revisit before production.</li></ul>
+            </article>
+            
+            <article class="decision" data-decision-id="DEC-022">
+              <div class="card-head"><h3>Client targets and live updates</h3><span class="eyebrow">DEC-022</span></div>
+              <p><strong>Decision:</strong> Current desktop browsers; WCAG 2.1 AA as the accessibility target; queue lists refresh by polling every 30 seconds; a claim on an already-claimed WIN returns a clear message because the database enforces claims.</p>
+              <p><strong>Rationale:</strong> No mobile requirement.</p>
+              <h4>Guardrails</h4><ul><li>Never trust the client&#x27;s view of a queue.</li></ul>
+              <h4>Reconsider when</h4><ul><li>Add push updates if requested.</li></ul>
+            </article>
+            
+            <article class="decision" data-decision-id="DEC-023">
+              <div class="card-head"><h3>Encryption and sensitive data</h3><span class="eyebrow">DEC-023</span></div>
+              <p><strong>Decision:</strong> AES-256-GCM field-level encryption (Node crypto) for Bank Customer ID, Bank Employee Code and FG Bank Branch Staff ID, with the key supplied by environment configuration. TLS is required if the demo is reachable beyond localhost.</p>
+              <p><strong>Rationale:</strong> Personal banking identifiers are present in the data.</p>
+              <h4>Guardrails</h4><ul><li>The key is never stored with the data or committed to source control.</li></ul>
+              <h4>Reconsider when</h4><ul><li>Add storage-level encryption and a key store for production.</li></ul>
+            </article>
+            
+            <article class="decision" data-decision-id="DEC-024">
+              <div class="card-head"><h3>Configuration and secrets</h3><span class="eyebrow">DEC-024</span></div>
+              <p><strong>Decision:</strong> Configuration and secrets come from environment variables loaded with Node&#x27;s built-in --env-file option from a file excluded from source control. Masters, matrices and mappings live in the database. No secrets store product.</p>
+              <p><strong>Rationale:</strong> The demo rule excludes a secrets server.</p>
+              <h4>Guardrails</h4><ul><li>No secret is committed or logged.</li></ul>
+              <h4>Reconsider when</h4><ul><li>Adopt a secrets store for production.</li></ul>
+            </article>
+            
+            <article class="decision" data-decision-id="DEC-025">
+              <div class="card-head"><h3>Authorization and audit integrity</h3><span class="eyebrow">DEC-025</span></div>
+              <p><strong>Decision:</strong> Server-side RBAC plus rule checks (workstep role, DOA pool, segregation of duties, maker-checker) on every request. Remark History, DOA-change and voucher-event tables are append-only: the application&#x27;s database role has insert-only rights on them.</p>
+              <p><strong>Rationale:</strong> Audit must stay read-only.</p>
+              <h4>Guardrails</h4><ul><li>No UPDATE or DELETE privilege on audit tables for the application role.</li></ul>
+              <h4>Reconsider when</h4><ul><li>Add a hash chain if tamper evidence is required.</li></ul>
+            </article>
+            
+            <article class="decision" data-decision-id="DEC-026">
+              <div class="card-head"><h3>Regulation and compliance</h3><span class="eyebrow">DEC-026</span></div>
+              <p><strong>Decision:</strong> No external regulation or audit standard is named; the application implements the BRD controls and the decisions recorded here.</p>
+              <p><strong>Rationale:</strong> None named.</p>
+              <h4>Guardrails</h4><ul><li>Record any newly named regulation and re-review.</li></ul>
+              <h4>Reconsider when</h4><ul><li>Re-open when a regulation is named.</li></ul>
+            </article>
+            
+            <article class="decision" data-decision-id="DEC-027">
+              <div class="card-head"><h3>Repository shape and testing</h3><span class="eyebrow">DEC-027</span></div>
+              <p><strong>Decision:</strong> One repository with backend modules, the React client and tests. Tests use the Node built-in test runner (node:test and assert) against a separate PostgreSQL test database: unit tests for routing and DOA rules, database integration tests for the duplicate guard, claim race, append-only audit and all-or-nothing voucher deletion, and tests of the simulated integrations. No browser end-to-end tool and no boundary-checker tool; module boundaries are kept by convention and review.</p>
+              <p><strong>Rationale:</strong> Tests are required and no test dependency beyond Node is allowed.</p>
+              <h4>Guardrails</h4><ul><li>Every concurrency-critical rule has a database integration test.</li><li>Tests run against a database that is reset before each run.</li></ul>
+              <h4>Reconsider when</h4><ul><li>Add browser and boundary tooling if the dependency rule is lifted.</li></ul>
+            </article>
+            
+            <article class="decision" data-decision-id="DEC-028">
+              <div class="card-head"><h3>Technology constraints</h3><span class="eyebrow">DEC-028</span></div>
+              <p><strong>Decision:</strong> The only dependencies are Node.js, React and PostgreSQL, plus the node-postgres driver as the unavoidable PostgreSQL client for Node. No framework, job library, PDF library, hashing library, secrets store, monitoring stack, scanner or test framework.</p>
+              <p><strong>Rationale:</strong> Developer constraint for a demo.</p>
+              <h4>Guardrails</h4><ul><li>Every proposed dependency is checked against this rule.</li></ul>
+              <h4>Reconsider when</h4><ul><li>Revisit if the demo becomes a product.</li></ul>
+            </article>
+            
+            <article class="decision" data-decision-id="DEC-029">
+              <div class="card-head"><h3>External systems simulation</h3><span class="eyebrow">DEC-029</span></div>
+              <p><strong>Decision:</strong> P Asia, TCS Bancs, PAsia System, Salesforce, DMS, the email service, the core-system UTR API and the Branch, IMD and Sales Manager sources are simulated. Masters are seeded in PostgreSQL; DMS writes to a local folder; email is an outbox table shown in the UI; the end-of-day UTR update and 64VB status are triggered through simulator controls. The authentication source is replaced by app-owned accounts (DEC-012).</p>
+              <p><strong>Rationale:</strong> A demo cannot reach real systems.</p>
+              <h4>Guardrails</h4><ul><li>Simulators sit behind the same integrations-module interfaces as the real systems.</li></ul>
+              <h4>Reconsider when</h4><ul><li>Replace each simulator with the real integration when the application leaves demo use.</li></ul>
+            </article>
+            
+            <article class="decision" data-decision-id="DEC-030">
+              <div class="card-head"><h3>Refund Note PDF</h3><span class="eyebrow">DEC-030</span></div>
+              <p><strong>Decision:</strong> The Refund Note is produced as a one-page text-layout PDF by a small in-house PDF writer in Node, with no PDF library.</p>
+              <p><strong>Rationale:</strong> A PDF library is an extra dependency.</p>
+              <h4>Guardrails</h4><ul><li>The note carries the WIN and Payment Voucher number.</li></ul>
+              <h4>Reconsider when</h4><ul><li>Adopt a PDF library for richer layouts.</li></ul>
+            </article>
+            </div></section>
+<section><h2>Technology stack</h2><table><thead><tr><th>Layer</th><th>Selected</th><th>Alternatives</th><th>Rationale</th></tr></thead><tbody><tr><td>Frontend</td><td><strong>React single-page application without JSX or a bundler</strong></td><td>React with a bundler and JSX</td><td>React is specified; no other frontend dependency is allowed.</td></tr><tr><td>Backend runtime</td><td><strong>Node.js with built-in modules only (http, crypto, fs, timers)</strong></td><td>NestJS, Java Spring Boot</td><td>Dependency rule: Node.js, React and PostgreSQL only.</td></tr><tr><td>API style</td><td><strong>REST over HTTP with JSON, documented in a Markdown API reference</strong></td><td>OpenAPI tooling, GraphQL</td><td>No API tooling dependency.</td></tr><tr><td>Primary database</td><td><strong>PostgreSQL with the node-postgres (pg) driver</strong></td><td>MariaDB</td><td>Constraints, row locking and privileges the guards need; pg is the unavoidable client for Node.</td></tr><tr><td>Authentication tokens</td><td><strong>scrypt password hashing and 10-minute HMAC-signed access tokens from Node crypto, plus revocable refresh-token rows in PostgreSQL</strong></td><td>Hashing and JWT libraries</td><td>Built-in crypto avoids extra packages while keeping revocation.</td></tr><tr><td>Background jobs</td><td><strong>PostgreSQL job table polled by an in-process timer</strong></td><td>pg-boss, message broker</td><td>No job library is allowed.</td></tr><tr><td>Configuration and secrets</td><td><strong>Environment variables loaded with Node --env-file from an excluded file</strong></td><td>Secrets server</td><td>No secrets product is allowed.</td></tr><tr><td>Observability</td><td><strong>Structured JSON log lines on stdout and a health endpoint</strong></td><td>Metrics and alerting stack</td><td>No monitoring product is allowed.</td></tr><tr><td>Refund Note PDF</td><td><strong>Small in-house PDF writer in Node</strong></td><td>PDF library, Headless browser</td><td>No PDF library is allowed.</td></tr><tr><td>Testing</td><td><strong>Node built-in test runner (node:test with assert) against a separate PostgreSQL test database</strong></td><td>Jest or Vitest, Playwright</td><td>Tests are required; no test framework dependency is allowed.</td></tr><tr><td>Field encryption</td><td><strong>AES-256-GCM through Node crypto</strong></td><td>Encryption library</td><td>Built-in primitive.</td></tr></tbody></table></section>
+<section><h2>Architecture coverage</h2><table><thead><tr><th>Area</th><th>Status</th><th>Reason</th></tr></thead><tbody><tr><td>product-quality</td><td><span class='status'>decided</span></td><td>Demo availability on one process and one database; latency p95 &lt;= 1 s app work (DEC-001, DEC-003).</td></tr><tr><td>scale</td><td><span class='status'>decided</span></td><td>Demo scale, no capacity engineering (DEC-002).</td></tr><tr><td>system-boundaries</td><td><span class='status'>decided</span></td><td>Modular monolith in one Node.js process (DEC-005).</td></tr><tr><td>frontend</td><td><span class='status'>decided</span></td><td>React SPA without a build tool, server-defined form metadata, desktop browsers, WCAG 2.1 AA, 30-second polling (DEC-006, DEC-007, DEC-022).</td></tr><tr><td>backend</td><td><span class='status'>decided</span></td><td>Embedded state machine, transactional outbox, idempotent handlers, database-enforced concurrency (DEC-008, DEC-009, DEC-010).</td></tr><tr><td>data</td><td><span class='status'>decided</span></td><td>PostgreSQL with constraints, indefinite retention, in-country data (DEC-009, DEC-017).</td></tr><tr><td>storage</td><td><span class='status'>decided</span></td><td>Local disk with quarantine and type/size checks, no backup, no malware scan (DEC-011, DEC-014).</td></tr><tr><td>caching</td><td><span class='status'>decided</span></td><td>No cache (DEC-015).</td></tr><tr><td>rate-limiting</td><td><span class='status'>decided</span></td><td>In-memory limits on login, reset, email-action and upload (DEC-016).</td></tr><tr><td>queues-events</td><td><span class='status'>decided</span></td><td>PostgreSQL job table with in-process timer and outbox (DEC-010).</td></tr><tr><td>workload-distribution</td><td><span class='status'>decided</span></td><td>Single process (DEC-018).</td></tr><tr><td>scaling</td><td><span class='status'>decided</span></td><td>No scaling in the demo; triggers recorded for production (DEC-018).</td></tr><tr><td>integrations</td><td><span class='status'>decided</span></td><td>All external systems simulated behind integrations-module interfaces with timeout, retry and breaker (DEC-013, DEC-019, DEC-029).</td></tr><tr><td>security</td><td><span class='status'>decided</span></td><td>App-owned accounts with scrypt and signed tokens, RBAC, append-only audit, field encryption (DEC-012, DEC-023, DEC-025).</td></tr><tr><td>privacy</td><td><span class='status'>decided</span></td><td>Data stays in the country; retained indefinitely (DEC-017).</td></tr><tr><td>compliance</td><td><span class='status'>decided</span></td><td>No external regulation named (DEC-026).</td></tr><tr><td>reliability</td><td><span class='status'>decided</span></td><td>No redundancy; manual restart; file loss handled by missing-evidence flag (DEC-001, DEC-014, DEC-021).</td></tr><tr><td>backup-recovery</td><td><span class='status'>decided</span></td><td>No automated backup; reseed script; no file backup (DEC-004, DEC-014).</td></tr><tr><td>observability</td><td><span class='status'>decided</span></td><td>JSON logs, health endpoint and in-app queues; no stack (DEC-020).</td></tr><tr><td>configuration</td><td><span class='status'>decided</span></td><td>Env-file configuration; masters in database (DEC-024).</td></tr><tr><td>secrets</td><td><span class='status'>decided</span></td><td>Environment variables from an excluded env file (DEC-024).</td></tr><tr><td>maintainability</td><td><span class='status'>decided</span></td><td>One repository; node:test tests against PostgreSQL (DEC-027).</td></tr><tr><td>technology-constraints</td><td><span class='status'>decided</span></td><td>Node.js, React and PostgreSQL only, with the pg driver (DEC-028).</td></tr></tbody></table></section>
+<section><h2>Approval and revisions</h2><p><strong>Status:</strong> Approved</p><p><strong>Approved by:</strong> developer</p><p><strong>Approved at:</strong> 2026-12-03T15:58:38+05:30</p><h3>Revision history</h3><ul><li>Architecture revised to a demo scope (Node.js, React and PostgreSQL only, single instance, simulated external systems, tests included) at the developer&#x27;s request; awaiting re-approval.</li><li>Final approval of the demo-scope architecture received with the exact phrase APPROVE ARCHITECTURE.</li></ul></section>
+</main></body></html>

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Interactive design prototype for {{PROJECT_NAME}}">
+  <title>{{PROJECT_NAME}} · Design prototype</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#prototype-main">Skip to prototype</a>
+  <div class="prototype-note" role="note">Prototype · backend actions are simulated</div>
+  <div class="prototype-shell" id="prototype-shell">
+    <aside class="prototype-navigation" aria-label="Prototype pages">
+      <div class="prototype-brand">
+        <span class="prototype-brand-mark" aria-hidden="true"></span>
+        <span><strong>{{PROJECT_NAME}}</strong><small>Design workspace</small></span>
+      </div>
+      <nav id="prototype-nav"></nav>
+    </aside>
+    <section class="prototype-workspace">
+      <header class="prototype-toolbar">
+        <button class="prototype-icon-button" type="button" data-action="toggle-nav" aria-label="Toggle navigation">☰</button>
+        <span id="prototype-breadcrumb">Design setup</span>
+        <button class="prototype-button" type="button" data-action="show-runtime-note">About this prototype</button>
+      </header>
+      <main id="prototype-main" tabindex="-1"></main>
+    </section>
+  </div>
+  <div id="prototype-toast" class="prototype-toast" aria-live="polite" hidden></div>
+  <script src="app.js" defer></script>
+</body>
+</html>
+

@@ -1,0 +1,1402 @@
+{
+  "schema_version": "1.1",
+  "project_name": "GC Swift Refund Workflow Enhancement",
+  "brd_status": "generated",
+  "facts": [
+    {
+      "id": "F-001",
+      "statement": "Source BRD: BRD-Refund_Creation_Swift_System.pdf (110 pages, 02/12/2026). Sustain/Enhancement; system GC Swift; area Payment Services Refund Creation and Approval; business owner, sponsor, approvers all NA.",
+      "source": "source PDF p1-2",
+      "status": "source-described"
+    },
+    {
+      "id": "F-002",
+      "statement": "PDF defines 16 business requirements BR-01..BR-16 (initiation, derivation, validation, balance/amount, voucher lifecycle, Zonal Op/ZOI + email decision, Refunding/PS Type, Discrepancy-RTS, DOA table, Refund Approval + BM/ZM, 64VB Pending, HO OPS Finance + Refund Note, Payment Authorization + UTR, Remark History, Exit, Refund Note PDF + DMS). All x.4 Business Rules are TBD.",
+      "source": "source PDF s6-21",
+      "status": "source-described"
+    },
+    {
+      "id": "F-003",
+      "statement": "PDF lists 15 systems/integrations (GC Swift, P Asia, TCS Bancs, HB, Salesforce, PAsia System, Core System, Core system API, DMS, Branch Master, entity/receipt source, IMD source, Sales Manager source, email service, authentication source); several unnamed.",
+      "source": "source PDF s22",
+      "status": "source-described"
+    },
+    {
+      "id": "F-004",
+      "statement": "PDF NFRs (security, availability, performance, audit, scalability, usability) carry no numeric targets; retention, volumes and regulatory framework TBD.",
+      "source": "source PDF s23",
+      "status": "source-described"
+    },
+    {
+      "id": "F-005",
+      "statement": "Workbook 'PS Refund Creation File-GC Swift System Final.xlsx' supplied: sheets Refund Flow (diagram), Case Initiation, ZOI, Refunding, RTS, BMZM, Refund Approval (incl. DOA tables), 64VB Pending, HO OPS Finannce, Payment Authorization, Exit, Note, need to be cover. It provides the field directory per workstep, routing tables, DOA designation matrices and sample DOA table.",
+      "source": "workbook",
+      "status": "source-described"
+    },
+    {
+      "id": "F-006",
+      "statement": "Workbook facts: UTR details, Final Refund Amount and UTR date are updated at EOD through API from core system into workflow; Exit date = date case moves to Exit (used for overall TAT); on moving to Exit an email goes to the Sender and the mapped SM; DOA/ZOI notification email with direct approve/reject handled through Salesforce; Exit enquiry must capture entry and completed datetime of each workstep; Refund Flow diagram text mentions DOA Approval 2, NEFT/other payment modes and an email to case initiator once HO Ops Finance completes payment.",
+      "source": "workbook sheets Payment Authorization, Exit, Note, Refund Flow",
+      "status": "source-described"
+    },
+    {
+      "id": "F-007",
+      "statement": "Workbook ZOI sheet: Decision field lists 1.Approved 2.Rejected, but routing lists Approved->Refunding, Discard->Exit, Discard Approved->Exit (voucher must be deleted first); diagram shows Discard Reject. Routing for ZOI Rejected is not defined. RTS sheet routes RTS Discard to ZOI (its own Decision remark also says Discard workstep).",
+      "source": "workbook ZOI, RTS, Refund Flow",
+      "status": "source-described"
+    },
+    {
+      "id": "F-008",
+      "statement": "Workbook Refunding sheet marks Refund System and PPMC Charges as 'to be deleted' (Refund System to move to the GC Swift Refund Screen; PPMC removed because ASBA is implemented), while Case Initiation and ZOI still list Refund System.",
+      "source": "workbook Refunding",
+      "status": "source-described"
+    },
+    {
+      "id": "F-009",
+      "statement": "Workbook DOA matrices give designations by band, not user IDs; sample DOA table (3 rows, branch 10, MOTTW) uses user IDs and 'Cancellation Refund'; 'Allocation logic - Pool' is mentioned but not defined. Defects: GC&C cancellation gap 20,000-2,00,000; non-GC&C cancellation Branch UW upto 20,000 overlaps Zonal UW upto 2,00,000; Group Health BMZM sheet (Branch Manager <=10L, Zonal Manager <=25L, Zonal Manager >25L) vs Refund Approval sheet (Dy Manager <=10L, Manager <=25L, HOD >25L) conflict and overlap; no matrix named for Endorsement/Decline/Client Screening refund types.",
+      "source": "workbook BMZM, Refund Approval",
+      "status": "source-described"
+    },
+    {
+      "id": "F-010",
+      "statement": "Workbook 64VB Pending: system workstep, entered when instrument is Cheque/DD/Pay Order and 64VB is blank (Refund Approval sheet says 'other than Clear'); waits for status; Decision 1.Cleared 2.Bounced is manual; Cleared->HO OPS Finance, Bounced->Exit; Remarks validation text refers to Approved/Rejected.",
+      "source": "workbook 64VB Pending, Refund Approval",
+      "status": "source-described"
+    },
+    {
+      "id": "F-011",
+      "statement": "Developer scope decision from the architecture review: the application is a demo built only with Node.js, React and PostgreSQL; external systems are simulated inside the application; one instance; app-owned user accounts and passwords without MFA; no malware scanning; local-disk case files with no backup and a missing-evidence flag; indefinite retention; no named regulation; field-level encryption of bank identifiers; tests included.",
+      "source": "docs/architecture/gc-swift-refund-workflow-enhancement/architecture.md",
+      "status": "developer-confirmed"
+    }
+  ],
+  "decision_tree": [
+    {
+      "id": "D-01",
+      "decision": "Build target and system boundary",
+      "prerequisites": [],
+      "dependents": [
+        "D-11",
+        "D-12"
+      ],
+      "priority": "critical",
+      "status": "confirmed",
+      "evidence": [
+        "F-001",
+        "F-003"
+      ],
+      "answer": "New application implementing the refund workflow; P Asia, TCS Bancs, HB, Salesforce, PAsia System, Core System/API, DMS, Branch Master, entity/IMD/SM sources, email service and authentication source are external integrations. Technology confirmed at architecture step."
+    },
+    {
+      "id": "D-02",
+      "decision": "Missing source content supplied",
+      "prerequisites": [],
+      "dependents": [
+        "D-10"
+      ],
+      "priority": "critical",
+      "status": "confirmed",
+      "evidence": [
+        "F-005"
+      ],
+      "answer": "Workbook supplied; flow diagram supplied as drawing text only."
+    },
+    {
+      "id": "D-03",
+      "decision": "RTS Discard routing",
+      "prerequisites": [],
+      "dependents": [
+        "D-18"
+      ],
+      "priority": "critical",
+      "status": "confirmed",
+      "evidence": [
+        "F-007"
+      ],
+      "answer": "RTS Discard -> ZOI approval; Discard Approved deletes the voucher in GC Swift and core system then Exit."
+    },
+    {
+      "id": "D-04",
+      "decision": "Canonical terminology",
+      "prerequisites": [],
+      "dependents": [
+        "D-06"
+      ],
+      "priority": "important",
+      "status": "confirmed",
+      "evidence": [
+        "F-002"
+      ],
+      "answer": "Systems P Asia, TCS Bancs; refund type Cancel & Refund; stage Zonal Operation (ZOI alias); decisions Approved/Rejected and Cleared/Bounced; 64VB status Clear; stage Refund Approval; HO OPS Finance Approved/Reject becomes Approved/Rejected."
+    },
+    {
+      "id": "D-05",
+      "decision": "Refund Amount and Account Balance rules",
+      "prerequisites": [],
+      "dependents": [],
+      "priority": "critical",
+      "status": "confirmed",
+      "evidence": [
+        "F-002"
+      ],
+      "answer": "Single currency INR; amount > 0; no upper limit besides Account Balance; equal-to-balance allowed; balance from the case selected core system."
+    },
+    {
+      "id": "D-06",
+      "decision": "64VB Pending decisions, routing, ownership, aging and timeout",
+      "prerequisites": [
+        "D-04"
+      ],
+      "dependents": [],
+      "priority": "critical",
+      "status": "confirmed",
+      "evidence": [
+        "F-010"
+      ],
+      "answer": "Entry when instrument is Cheque/DD/Pay Order and 64VB is other than Clear (blank, Bounced, other); system checks core 64VB status at configured intervals and auto-routes (Clear->HO OPS Finance, Bounce->Exit); HO OPS user may record Cleared/Bounced manually (Remarks mandatory for Bounced); check interval and aging alert set at configuration; owner HO OPS Finance team."
+    },
+    {
+      "id": "D-07",
+      "decision": "Salesforce email approval security controls",
+      "prerequisites": [],
+      "dependents": [],
+      "priority": "critical",
+      "status": "confirmed",
+      "evidence": [
+        "F-002"
+      ],
+      "answer": "Single-use expiring link tied to approver and WIN, identity verified, rejection remark, duplicate/late action rejected, audited; expiry 48 hours from send, after which approver must act in GC Swift."
+    },
+    {
+      "id": "D-08",
+      "decision": "Voucher deletion and partial failure",
+      "prerequisites": [],
+      "dependents": [],
+      "priority": "critical",
+      "status": "confirmed",
+      "evidence": [
+        "F-002"
+      ],
+      "answer": "All-or-nothing: WIN stays at current workstep, user sees error, retry allowed, exception record kept against the WIN, owner HO OPS Finance team."
+    },
+    {
+      "id": "D-09",
+      "decision": "Meaning of Save/Introduce/Done/Submit",
+      "prerequisites": [],
+      "dependents": [],
+      "priority": "important",
+      "status": "confirmed",
+      "evidence": [
+        "F-002"
+      ],
+      "answer": "Save keeps draft; Introduce validates mandatory data and documents and sends WIN to Zonal Operation; Done completes a workstep and routes by Decision; Submit is an alias of Introduce at Case Initiation."
+    },
+    {
+      "id": "D-10",
+      "decision": "DOA band boundary convention",
+      "prerequisites": [
+        "D-02"
+      ],
+      "dependents": [
+        "D-19"
+      ],
+      "priority": "critical",
+      "status": "confirmed",
+      "evidence": [
+        "F-009"
+      ],
+      "answer": "Upto X includes X; Above X excludes X; band is (previous limit, limit]; first band starts at 0.01."
+    },
+    {
+      "id": "D-11",
+      "decision": "Integration failure, timeout, retry and reconciliation rules",
+      "prerequisites": [
+        "D-01"
+      ],
+      "dependents": [],
+      "priority": "critical",
+      "status": "confirmed",
+      "evidence": [
+        "F-003",
+        "F-006"
+      ],
+      "answer": "Fail-safe policy: user-triggered lookups show clear message, no case change, retry allowed; background calls (EOD UTR update, email decision sync, DMS archival) auto-retried then raised to exception queue visible to HO OPS Finance, WIN never advanced on missing response; duplicate responses idempotent by WIN and reference; daily reconciliation against core, PAsia and DMS; retry counts/timeouts are engineering-owned values set at design time."
+    },
+    {
+      "id": "D-12",
+      "decision": "Roles, user-to-role/branch mapping, DOA table maintainers, access matrix",
+      "prerequisites": [
+        "D-01"
+      ],
+      "dependents": [],
+      "priority": "critical",
+      "status": "confirmed",
+      "evidence": [
+        "F-001",
+        "F-009"
+      ],
+      "answer": "Accepted: user-to-branch, Zonal Operation and DOA mappings are masters in GC Swift maintained by specific authorized Ops user IDs with audited changes; real mappings loaded at configuration (sample IDs illustrative). Roles: Case Initiator, Zonal Operation user, Refunding user, DOA approver (incl. BM/ZM and GC&C), RTS user, HO OPS Finance user, DOA table maintainer, read-only enquiry user. Maker-checker confirmed (D-23)."
+    },
+    {
+      "id": "D-13",
+      "decision": "Supporting document rules (formats, size, count, access, retention)",
+      "prerequisites": [],
+      "dependents": [],
+      "priority": "important",
+      "status": "confirmed",
+      "evidence": [
+        "F-002"
+      ],
+      "answer": "Formats PDF, JPG, PNG, DOC/DOCX, XLS/XLSX; 10 MB per file; up to 10 files per case; malware scan on upload; read-only to all working the case, removable only at Case Initiation or Discrepancy-RTS; retention per business document retention policy (value approved TBD)."
+    },
+    {
+      "id": "D-14",
+      "decision": "Exit date trigger, Exit finality when Refund Note/DMS fails, Exit notifications",
+      "prerequisites": [],
+      "dependents": [],
+      "priority": "important",
+      "status": "confirmed",
+      "evidence": [
+        "F-006"
+      ],
+      "answer": "Exit date = date WIN enters Exit (dd/mm/yyyy); Exit stays final if Refund Note generation or DMS archival fails (exception queue owned by HO OPS Finance, retried); email to Sender and mapped SM on Exit and to case initiator once HO Ops Finance completes payment."
+    },
+    {
+      "id": "D-15",
+      "decision": "Banca Channel identification source and rule",
+      "prerequisites": [],
+      "dependents": [],
+      "priority": "important",
+      "status": "confirmed",
+      "evidence": [
+        "F-002"
+      ],
+      "answer": "Banca flag on IMD master from IMD source; if source has no indicator, configurable list of Banca IMD codes kept in GC Swift."
+    },
+    {
+      "id": "D-16",
+      "decision": "Reporting/SLA/ageing and Remark History display",
+      "prerequisites": [],
+      "dependents": [],
+      "priority": "important",
+      "status": "confirmed",
+      "evidence": [
+        "F-004"
+      ],
+      "answer": "Remark History sorted oldest first, times in IST dd/mm/yyyy hh:mm:ss, read-only; no dashboards, exports or ageing reports in this release."
+    },
+    {
+      "id": "D-17",
+      "decision": "NFR numeric targets and regulatory framework",
+      "prerequisites": [],
+      "dependents": [],
+      "priority": "important",
+      "status": "confirmed",
+      "evidence": [
+        "F-004"
+      ],
+      "answer": "Response time, concurrent users/volume, audit and document retention, regulatory framework all approved by developer as low-priority TBD to be confirmed by business owner before go-live."
+    },
+    {
+      "id": "D-18",
+      "decision": "ZOI decision set and routing of Rejected / Discard Reject",
+      "prerequisites": [
+        "D-03"
+      ],
+      "dependents": [],
+      "priority": "critical",
+      "status": "confirmed",
+      "evidence": [
+        "F-007"
+      ],
+      "answer": "Decision sets by origin: Case Initiation/Standalone: Approved->Refunding, Rejected->Exit (closed as rejected, initiator emailed); Deviation from Refunding: Approved->Refunding, Rejected->Refunding; RTS Discard: Discard Approved->delete voucher then Exit (stays if deletion fails), Discard Reject->Refunding; plain Discard dropped."
+    },
+    {
+      "id": "D-19",
+      "decision": "Resolution of DOA matrix gaps, overlaps and Group Health conflict",
+      "prerequisites": [
+        "D-10"
+      ],
+      "dependents": [],
+      "priority": "critical",
+      "status": "confirmed",
+      "evidence": [
+        "F-009"
+      ],
+      "answer": "Accepted: GC&C cancellation 20,000-2,00,000 to Zonal UW (Sr Mgr/AVP/Assoc VP); non-GC&C cancellation Branch UW up to 20,000, Zonal UW above 20,000 up to 2,00,000; Group Health Refund Approval: Dy Manager+ (Technical) up to 10,00,000, Manager+ (Technical) above 10,00,000 up to 25,00,000, HOD (Technical) above 25,00,000; Group Health BM/ZM: Branch Manager up to 10,00,000, Zonal Manager above 10,00,000 up to 25,00,000. BM/ZM above 25,00,000: HOD (Technical)."
+    },
+    {
+      "id": "D-20",
+      "decision": "Which DOA matrix applies to each refund type and GC&C flag, and pool allocation logic",
+      "prerequisites": [
+        "D-02"
+      ],
+      "dependents": [],
+      "priority": "critical",
+      "status": "confirmed",
+      "evidence": [
+        "F-009"
+      ],
+      "answer": "Excess matrix for Excess Refund, New Business, Renewal and Decline refunds; Cancellation matrix for Cancel & Refund and Endorsement Refund; LOB-not-identified matrix for Unspecified Product/CD a/c and Client Screening-Refund; GC&C Flag=Yes uses GC&C matrices; pool allocation: all users mapped to the band are eligible, all emailed, shared queue, first to claim owns the WIN."
+    },
+    {
+      "id": "D-21",
+      "decision": "Placement of Refund System and removal of PPMC Charges",
+      "prerequisites": [],
+      "dependents": [],
+      "priority": "important",
+      "status": "confirmed",
+      "evidence": [
+        "F-008"
+      ],
+      "answer": "Refund System captured once at Case Initiation (editable), carried read-only afterwards and used by the Refund Screen to create the voucher; PPMC Charges removed (ASBA implemented)."
+    },
+    {
+      "id": "D-22",
+      "decision": "BM/ZM Group Health approver above 25,00,000",
+      "prerequisites": [],
+      "dependents": [],
+      "priority": "critical",
+      "status": "confirmed",
+      "evidence": [
+        "F-009"
+      ],
+      "answer": "HOD (Technical) approves Group Health refunds above 25,00,000 at the BM/ZM stage."
+    },
+    {
+      "id": "D-23",
+      "decision": "Maker-checker control for DOA table changes",
+      "prerequisites": [],
+      "dependents": [],
+      "priority": "important",
+      "status": "confirmed",
+      "evidence": [
+        "F-009"
+      ],
+      "answer": "Maker-checker: a second authorized user approves each DOA table change; both users recorded; no change live until approved."
+    },
+    {
+      "id": "D-24",
+      "decision": "Field editability and control-type conflicts (C-003)",
+      "prerequisites": [],
+      "dependents": [],
+      "priority": "important",
+      "status": "confirmed",
+      "evidence": [
+        "F-005"
+      ],
+      "answer": "Entity Code, Refund Type, Policy No., Policy Issuance System Name editable at Case Initiation then read-only; Branch Code, Refund From, Refund System, GC&C Flag editable at Case Initiation and Refunding (Refund From may be replaced by Receipt Collection Type); Major Class and IMD code dropdown/lookup from masters when no Policy No., fetched when Policy No. given, read-only after Case Initiation except Major Class editable at Refunding; IMD Name, SM Code, SM Name, Entity Name, Payment Voucher number, Deviation always system-derived read-only; GC&C Flag Yes/No dropdown; Refund Amount manual at Case Initiation then overwritten from voucher at Get Status."
+    },
+    {
+      "id": "D-25",
+      "decision": "Meaning of \"DOA Approval 2\" / \"If Approval 2 is not required\" in flow diagram: second approval level",
+      "prerequisites": [],
+      "dependents": [],
+      "priority": "critical",
+      "status": "confirmed",
+      "evidence": [
+        "F-006"
+      ],
+      "answer": "No second DOA approval level; diagram label is a leftover. Group Health: BM/ZM then Refund Approval; others: Refund Approval only."
+    },
+    {
+      "id": "D-26",
+      "decision": "Behavior when no DOA record matches or more than one conflicting record matches",
+      "prerequisites": [],
+      "dependents": [],
+      "priority": "critical",
+      "status": "confirmed",
+      "evidence": [
+        "F-009"
+      ],
+      "answer": "No match or conflicting match: WIN stays in Refunding with visible error, nothing assigned; alert to DOA table maintainers with WIN, branch, class, type, amount; user retries routing after table fix; failure recorded in Remark History."
+    },
+    {
+      "id": "D-27",
+      "decision": "Payment modes (NEFT / other) in flow diagram and effect on 64VB and routing",
+      "prerequisites": [],
+      "dependents": [],
+      "priority": "important",
+      "status": "confirmed",
+      "evidence": [
+        "F-006"
+      ],
+      "answer": "64VB check applies only to Cheque, DD, Pay Order receipts; other instruments (incl. NEFT) skip 64VB Pending and go from Refund Approval to HO OPS Finance; all payouts via Online Payment in PAsia System."
+    },
+    {
+      "id": "D-28",
+      "decision": "Revise BRD scope for the demo: simulated external systems, demo availability and scale, no backup, no scanning",
+      "prerequisites": [],
+      "dependents": [],
+      "priority": "critical",
+      "status": "confirmed",
+      "evidence": [
+        "F-011"
+      ],
+      "answer": "Demo scope applied: simulated external systems, demo availability and scale, no automated backup, no malware scanning, indefinite retention, no named regulation; OQ-001..OQ-004 resolved."
+    },
+    {
+      "id": "D-29",
+      "decision": "User administration and authentication requirements (roles, accounts, password and lockout policy, tokens)",
+      "prerequisites": [],
+      "dependents": [],
+      "priority": "critical",
+      "status": "confirmed",
+      "evidence": [
+        "F-011"
+      ],
+      "answer": "Password at least 12 characters with upper case, lower case and digit; lockout after 5 failed attempts for 15 minutes; administrator reset forces change; User Administrator manages users and roles; one seeded administrator; 10-minute access tokens with revocable refresh tokens."
+    },
+    {
+      "id": "D-30",
+      "decision": "Who operates the simulator controls and what seeded demo data exists",
+      "prerequisites": [],
+      "dependents": [],
+      "priority": "important",
+      "status": "confirmed",
+      "evidence": [
+        "F-011"
+      ],
+      "answer": "Demo Controls screen available only to the User Administrator (UTR trigger, 64VB status, slow/failing modes); seed script creates one user per role, masters, DOA and Zonal tables, sample receipts and cases."
+    },
+    {
+      "id": "D-31",
+      "decision": "Document checks without malware scanning",
+      "prerequisites": [],
+      "dependents": [],
+      "priority": "important",
+      "status": "confirmed",
+      "evidence": [
+        "F-011"
+      ],
+      "answer": "Check extension, size (10 MB), count (10) and declared type versus extension; no malware scan; limitation stated in the BRD."
+    }
+  ],
+  "frontier": [],
+  "question_rounds": [
+    {
+      "id": "R-01",
+      "question_ids": [
+        "Q-01",
+        "Q-02",
+        "Q-03",
+        "Q-04",
+        "Q-05",
+        "Q-06",
+        "Q-07",
+        "Q-08"
+      ],
+      "status": "answered",
+      "answers": [
+        "Q-02 workbook path supplied; developer replied 'yes to all' accepting recommendations; noted Introduce moves WIN to Zonal Operation"
+      ]
+    },
+    {
+      "id": "R-02",
+      "question_ids": [
+        "Q-09",
+        "Q-10",
+        "Q-11",
+        "Q-12",
+        "Q-13",
+        "Q-14",
+        "Q-15",
+        "Q-16",
+        "Q-17",
+        "Q-18"
+      ],
+      "status": "answered",
+      "answers": [
+        "Developer: use recommended answers for Q-09..Q-18"
+      ]
+    },
+    {
+      "id": "R-03",
+      "question_ids": [
+        "Q-19",
+        "Q-20",
+        "Q-21",
+        "Q-22",
+        "Q-23",
+        "Q-24",
+        "Q-25",
+        "Q-26"
+      ],
+      "status": "answered",
+      "answers": [
+        "Developer: use recommended; Q-19 unanswered (needs designation)"
+      ]
+    },
+    {
+      "id": "R-04",
+      "question_ids": [
+        "Q-19",
+        "Q-27",
+        "Q-28",
+        "Q-29"
+      ],
+      "status": "answered",
+      "answers": [
+        "Q-27..Q-29 recommended accepted; Q-19 still open",
+        "Q-19: HOD (Technical)"
+      ]
+    },
+    {
+      "id": "R-05",
+      "question_ids": [
+        "Q-027",
+        "Q-028",
+        "Q-029",
+        "Q-030"
+      ],
+      "status": "answered",
+      "answers": [
+        "Developer: use recommended for Q-027..Q-030"
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "Q-01",
+      "decision_id": "D-01",
+      "question": "Build target and system boundary",
+      "context": "Sustain/Enhancement vs full workflow",
+      "consequence": "Architecture scope",
+      "recommendation": "New application, external integrations",
+      "priority": "critical",
+      "status": "answered",
+      "answer": "Yes (recommended)"
+    },
+    {
+      "id": "Q-02",
+      "decision_id": "D-02",
+      "question": "Provide missing source content",
+      "context": "Not in PDF text",
+      "consequence": "Field directory and DOA",
+      "recommendation": "Share files",
+      "priority": "critical",
+      "status": "answered",
+      "answer": "Workbook path supplied"
+    },
+    {
+      "id": "Q-03",
+      "decision_id": "D-03",
+      "question": "RTS Discard routing",
+      "context": "ZOI vs Discard workstep",
+      "consequence": "Discard path",
+      "recommendation": "ZOI",
+      "priority": "critical",
+      "status": "answered",
+      "answer": "Yes (ZOI)"
+    },
+    {
+      "id": "Q-04",
+      "decision_id": "D-04",
+      "question": "Canonical terminology",
+      "context": "Inconsistent labels",
+      "consequence": "Config and routing",
+      "recommendation": "Proposed set",
+      "priority": "important",
+      "status": "answered",
+      "answer": "Yes"
+    },
+    {
+      "id": "Q-05",
+      "decision_id": "D-05",
+      "question": "Refund Amount and balance rules",
+      "context": "Currency, limits",
+      "consequence": "Financial control",
+      "recommendation": "Proposed rules",
+      "priority": "critical",
+      "status": "answered",
+      "answer": "Yes; currency name outstanding"
+    },
+    {
+      "id": "Q-06",
+      "decision_id": "D-07",
+      "question": "Salesforce email approval controls",
+      "context": "No controls defined",
+      "consequence": "Approval integrity",
+      "recommendation": "All five controls",
+      "priority": "critical",
+      "status": "answered",
+      "answer": "Yes; expiry duration outstanding"
+    },
+    {
+      "id": "Q-07",
+      "decision_id": "D-08",
+      "question": "Voucher deletion partial failure",
+      "context": "Two-system delete",
+      "consequence": "Duplicate payment risk",
+      "recommendation": "All-or-nothing",
+      "priority": "critical",
+      "status": "answered",
+      "answer": "Yes"
+    },
+    {
+      "id": "Q-08",
+      "decision_id": "D-09",
+      "question": "Action semantics",
+      "context": "Inconsistent",
+      "consequence": "Routing triggers",
+      "recommendation": "Proposed meanings",
+      "priority": "important",
+      "status": "answered",
+      "answer": "Yes"
+    },
+    {
+      "id": "Q-09",
+      "decision_id": "D-05",
+      "question": "Currency",
+      "context": "Source shows Rs.",
+      "consequence": "Amount validation and display",
+      "recommendation": "INR",
+      "priority": "critical",
+      "status": "answered",
+      "answer": "Recommended answer accepted"
+    },
+    {
+      "id": "Q-10",
+      "decision_id": "D-07",
+      "question": "Email approval link expiry",
+      "context": "Duration undefined",
+      "consequence": "Security vs turnaround",
+      "recommendation": "48 hours",
+      "priority": "critical",
+      "status": "answered",
+      "answer": "Recommended answer accepted"
+    },
+    {
+      "id": "Q-11",
+      "decision_id": "D-18",
+      "question": "ZOI decisions and routes",
+      "context": "Rejected route undefined",
+      "consequence": "Stuck cases",
+      "recommendation": "Origin-based decision sets",
+      "priority": "critical",
+      "status": "answered",
+      "answer": "Recommended answer accepted"
+    },
+    {
+      "id": "Q-12",
+      "decision_id": "D-10",
+      "question": "DOA boundary convention",
+      "context": "Inclusive/exclusive undefined",
+      "consequence": "Mis-routing at boundaries",
+      "recommendation": "Upto inclusive, Above exclusive",
+      "priority": "critical",
+      "status": "answered",
+      "answer": "Recommended answer accepted"
+    },
+    {
+      "id": "Q-13",
+      "decision_id": "D-19",
+      "question": "Fix DOA band defects",
+      "context": "Gaps and overlaps",
+      "consequence": "Unroutable approvals",
+      "recommendation": "Proposed fixes",
+      "priority": "critical",
+      "status": "answered",
+      "answer": "Recommended accepted in part; outstanding item re-asked in Q-19/Q-20"
+    },
+    {
+      "id": "Q-14",
+      "decision_id": "D-20",
+      "question": "Matrix applicability and pool allocation",
+      "context": "Refund types not mapped",
+      "consequence": "Approver selection",
+      "recommendation": "Proposed mapping",
+      "priority": "critical",
+      "status": "answered",
+      "answer": "Recommended answer accepted"
+    },
+    {
+      "id": "Q-15",
+      "decision_id": "D-12",
+      "question": "Roles, mappings and DOA table maintainers",
+      "context": "Only sample IDs",
+      "consequence": "Access matrix",
+      "recommendation": "Configurable masters",
+      "priority": "critical",
+      "status": "answered",
+      "answer": "Recommended accepted in part; outstanding item re-asked in Q-19/Q-20"
+    },
+    {
+      "id": "Q-16",
+      "decision_id": "D-06",
+      "question": "64VB Pending behavior",
+      "context": "System vs manual",
+      "consequence": "Pending cases",
+      "recommendation": "Auto-check plus manual decision",
+      "priority": "critical",
+      "status": "answered",
+      "answer": "Recommended answer accepted"
+    },
+    {
+      "id": "Q-17",
+      "decision_id": "D-11",
+      "question": "Integration failure policy",
+      "context": "No rules defined",
+      "consequence": "Reconciliation",
+      "recommendation": "Fail-safe plus retry plus exception queue",
+      "priority": "critical",
+      "status": "answered",
+      "answer": "Recommended answer accepted"
+    },
+    {
+      "id": "Q-18",
+      "decision_id": "D-21",
+      "question": "Refund System placement and PPMC",
+      "context": "Workbook marks to be deleted",
+      "consequence": "Field directory",
+      "recommendation": "Confirm deletions",
+      "priority": "important",
+      "status": "answered",
+      "answer": "Recommended answer accepted"
+    },
+    {
+      "id": "Q-19",
+      "decision_id": "D-22",
+      "question": "BM/ZM approver above 25,00,000 for Group Health",
+      "context": "See workbook/PDF",
+      "consequence": "Required for complete BRD",
+      "recommendation": "Proposed in chat",
+      "priority": "critical",
+      "status": "answered",
+      "answer": "HOD (Technical)"
+    },
+    {
+      "id": "Q-20",
+      "decision_id": "D-23",
+      "question": "Maker-checker for DOA table changes",
+      "context": "See workbook/PDF",
+      "consequence": "Required for complete BRD",
+      "recommendation": "Proposed in chat",
+      "priority": "important",
+      "status": "answered",
+      "answer": "Recommended answer accepted"
+    },
+    {
+      "id": "Q-21",
+      "decision_id": "D-24",
+      "question": "Field editability rules",
+      "context": "See workbook/PDF",
+      "consequence": "Required for complete BRD",
+      "recommendation": "Proposed in chat",
+      "priority": "important",
+      "status": "answered",
+      "answer": "Recommended answer accepted"
+    },
+    {
+      "id": "Q-22",
+      "decision_id": "D-13",
+      "question": "Supporting document rules",
+      "context": "See workbook/PDF",
+      "consequence": "Required for complete BRD",
+      "recommendation": "Proposed in chat",
+      "priority": "important",
+      "status": "answered",
+      "answer": "Recommended answer accepted"
+    },
+    {
+      "id": "Q-23",
+      "decision_id": "D-15",
+      "question": "Banca Channel identification",
+      "context": "See workbook/PDF",
+      "consequence": "Required for complete BRD",
+      "recommendation": "Proposed in chat",
+      "priority": "important",
+      "status": "answered",
+      "answer": "Recommended answer accepted"
+    },
+    {
+      "id": "Q-24",
+      "decision_id": "D-14",
+      "question": "Exit date, Exit finality, notifications",
+      "context": "See workbook/PDF",
+      "consequence": "Required for complete BRD",
+      "recommendation": "Proposed in chat",
+      "priority": "important",
+      "status": "answered",
+      "answer": "Recommended answer accepted"
+    },
+    {
+      "id": "Q-25",
+      "decision_id": "D-16",
+      "question": "Reporting and Remark History display",
+      "context": "See workbook/PDF",
+      "consequence": "Required for complete BRD",
+      "recommendation": "Proposed in chat",
+      "priority": "important",
+      "status": "answered",
+      "answer": "Recommended answer accepted"
+    },
+    {
+      "id": "Q-26",
+      "decision_id": "D-17",
+      "question": "NFR numeric targets and regulatory framework",
+      "context": "See workbook/PDF",
+      "consequence": "Required for complete BRD",
+      "recommendation": "Proposed in chat",
+      "priority": "important",
+      "status": "answered",
+      "answer": "Recommended answer accepted"
+    },
+    {
+      "id": "Q-27",
+      "decision_id": "D-25",
+      "question": "Second approval level (DOA Approval 2)",
+      "context": "See workbook diagram/DOA sheets",
+      "consequence": "Routing completeness",
+      "recommendation": "Proposed in chat",
+      "priority": "critical",
+      "status": "answered",
+      "answer": "Recommended answer accepted"
+    },
+    {
+      "id": "Q-28",
+      "decision_id": "D-26",
+      "question": "No-match / conflicting DOA record handling",
+      "context": "See workbook diagram/DOA sheets",
+      "consequence": "Routing completeness",
+      "recommendation": "Proposed in chat",
+      "priority": "critical",
+      "status": "answered",
+      "answer": "Recommended answer accepted"
+    },
+    {
+      "id": "Q-29",
+      "decision_id": "D-27",
+      "question": "Payment modes and 64VB applicability",
+      "context": "See workbook diagram/DOA sheets",
+      "consequence": "Routing completeness",
+      "recommendation": "Proposed in chat",
+      "priority": "important",
+      "status": "answered",
+      "answer": "Recommended answer accepted"
+    },
+    {
+      "id": "Q-027",
+      "decision_id": "D-29",
+      "question": "Password complexity and lockout policy",
+      "context": "Demo-scope revision",
+      "consequence": "Defines new BRD requirements",
+      "recommendation": "Proposed in chat",
+      "priority": "critical",
+      "status": "answered",
+      "answer": "Recommended answer accepted"
+    },
+    {
+      "id": "Q-028",
+      "decision_id": "D-29",
+      "question": "User administration capabilities and initial administrator",
+      "context": "Demo-scope revision",
+      "consequence": "Defines new BRD requirements",
+      "recommendation": "Proposed in chat",
+      "priority": "critical",
+      "status": "answered",
+      "answer": "Recommended answer accepted"
+    },
+    {
+      "id": "Q-029",
+      "decision_id": "D-30",
+      "question": "Simulator controls and seeded demo data",
+      "context": "Demo-scope revision",
+      "consequence": "Defines new BRD requirements",
+      "recommendation": "Proposed in chat",
+      "priority": "important",
+      "status": "answered",
+      "answer": "Recommended answer accepted"
+    },
+    {
+      "id": "Q-030",
+      "decision_id": "D-31",
+      "question": "Document checks without malware scanning",
+      "context": "Demo-scope revision",
+      "consequence": "Defines new BRD requirements",
+      "recommendation": "Proposed in chat",
+      "priority": "important",
+      "status": "answered",
+      "answer": "Recommended answer accepted"
+    }
+  ],
+  "contradictions": [
+    {
+      "id": "C-001",
+      "evidence": "RTS Discard routes to ZOI vs Discard workstep",
+      "impact": "critical",
+      "status": "resolved",
+      "resolution": "RTS Discard -> ZOI (developer confirmed Q-03)"
+    },
+    {
+      "id": "C-002",
+      "evidence": "64VB Pending decision labels and entry condition (blank vs other than Clear)",
+      "impact": "important",
+      "status": "resolved",
+      "resolution": "Resolved by developer decisions DEC-010/DEC-015/DEC-017"
+    },
+    {
+      "id": "C-003",
+      "evidence": "Editable/non-editable and textbox/dropdown conflicts (workbook: IMD code textbox vs dropdown; Branch Code and Refund From Manual yet Non-Editable at later steps; Case Initiation PS Type Manual Editable vs defaulted)",
+      "impact": "important",
+      "status": "resolved",
+      "resolution": "Resolved by confirmed decisions (field editability DEC-019; reporting scope DEC-023; DOA DEC-012/DEC-027)"
+    },
+    {
+      "id": "C-004",
+      "evidence": "Out of Scope excludes reports while 16.2.8 and 4.1 call for ageing/SLA definition",
+      "impact": "important",
+      "status": "resolved",
+      "resolution": "Resolved by confirmed decisions (field editability DEC-019; reporting scope DEC-023; DOA DEC-012/DEC-027)"
+    },
+    {
+      "id": "C-005",
+      "evidence": "ZOI Decision field lists Approved/Rejected but routing lists Discard and Discard Approved; diagram has Discard Reject",
+      "impact": "critical",
+      "status": "resolved",
+      "resolution": "Resolved by developer decisions DEC-010/DEC-015/DEC-017"
+    },
+    {
+      "id": "C-006",
+      "evidence": "Group Health DOA designations differ between BMZM and Refund Approval sheets",
+      "impact": "critical",
+      "status": "resolved",
+      "resolution": "Resolved by confirmed decisions (field editability DEC-019; reporting scope DEC-023; DOA DEC-012/DEC-027)"
+    },
+    {
+      "id": "C-007",
+      "evidence": "Refund System in Case Initiation/ZOI vs 'to be deleted' in Refunding",
+      "impact": "important",
+      "status": "resolved",
+      "resolution": "Resolved by developer decisions DEC-010/DEC-015/DEC-017"
+    }
+  ],
+  "suggestions": [
+    {
+      "id": "SUG-001",
+      "suggestion": "Block creating a refund for a receipt already linked to an open or completed refund WIN (duplicate-refund guard)",
+      "status": "accepted",
+      "response": "yes"
+    },
+    {
+      "id": "SUG-002",
+      "suggestion": "Segregation of duties: the user who initiated or last edited a refund cannot approve it at ZOI, BM/ZM, Refund Approval or HO OPS Finance",
+      "status": "accepted",
+      "response": "accept"
+    },
+    {
+      "id": "SUG-003",
+      "suggestion": "Amount-change visibility: when Get Status replaces the entered Refund Amount with the voucher amount, keep the original entered amount, show both with the difference, and record the change in Remark History; DOA band is evaluated on the voucher amount",
+      "status": "accepted",
+      "response": "accept"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "DEC-001",
+      "decision": "Build a new application implementing the refund workflow; all listed systems are external integrations; technology chosen at architecture step",
+      "source": "Q-01",
+      "affected_requirements": [
+        "scope",
+        "architecture"
+      ]
+    },
+    {
+      "id": "DEC-002",
+      "decision": "RTS Discard routes to ZOI; Discard Approved deletes voucher in GC Swift and core then Exit",
+      "source": "Q-03",
+      "affected_requirements": [
+        "BR-05",
+        "BR-06",
+        "BR-08"
+      ]
+    },
+    {
+      "id": "DEC-003",
+      "decision": "Canonical terminology set adopted (P Asia, TCS Bancs, Cancel & Refund, Zonal Operation, Approved/Rejected, Cleared/Bounced, Clear, Refund Approval)",
+      "source": "Q-04",
+      "affected_requirements": [
+        "all"
+      ]
+    },
+    {
+      "id": "DEC-004",
+      "decision": "Refund Amount > 0, no upper limit besides Account Balance, equal-to-balance allowed, balance from the case's selected core system",
+      "source": "Q-05",
+      "affected_requirements": [
+        "BR-04"
+      ]
+    },
+    {
+      "id": "DEC-005",
+      "decision": "Email approval requires single-use expiring link tied to approver and WIN, identity verification, rejection remark, duplicate/late action rejection, full audit",
+      "source": "Q-06",
+      "affected_requirements": [
+        "BR-06",
+        "BR-10"
+      ]
+    },
+    {
+      "id": "DEC-006",
+      "decision": "Voucher deletion is all-or-nothing with retry and exception record owned by HO OPS Finance",
+      "source": "Q-07",
+      "affected_requirements": [
+        "BR-05",
+        "BR-08"
+      ]
+    },
+    {
+      "id": "DEC-007",
+      "decision": "Save keeps draft; Introduce routes WIN to Zonal Operation after validation; Done routes by Decision; Submit is alias of Introduce",
+      "source": "Q-08",
+      "affected_requirements": [
+        "BR-01",
+        "BR-06"
+      ]
+    },
+    {
+      "id": "DEC-008",
+      "decision": "INR is the only currency",
+      "source": "Q-09",
+      "affected_requirements": [
+        "BR-04"
+      ]
+    },
+    {
+      "id": "DEC-009",
+      "decision": "Email approval link expires 48 hours after sending; approver must then act in GC Swift",
+      "source": "Q-10",
+      "affected_requirements": [
+        "BR-06",
+        "BR-10"
+      ]
+    },
+    {
+      "id": "DEC-010",
+      "decision": "ZOI decision sets and routes depend on origin (Case Initiation, Refunding deviation, RTS Discard); Rejected standalone case goes to Exit with initiator email",
+      "source": "Q-11",
+      "affected_requirements": [
+        "BR-06",
+        "BR-08"
+      ]
+    },
+    {
+      "id": "DEC-011",
+      "decision": "DOA bands: Upto X inclusive, Above X exclusive, first band from 0.01",
+      "source": "Q-12",
+      "affected_requirements": [
+        "BR-09"
+      ]
+    },
+    {
+      "id": "DEC-012",
+      "decision": "DOA band fixes for GC&C cancellation, non-GC&C cancellation and Group Health (BM/ZM approver above 25,00,000 outstanding)",
+      "source": "Q-13",
+      "affected_requirements": [
+        "BR-09",
+        "BR-10"
+      ]
+    },
+    {
+      "id": "DEC-013",
+      "decision": "DOA matrix applicability by refund type and GC&C flag; pool allocation with first-to-claim",
+      "source": "Q-14",
+      "affected_requirements": [
+        "BR-09",
+        "BR-10"
+      ]
+    },
+    {
+      "id": "DEC-014",
+      "decision": "User/Zonal/DOA mappings are audited masters maintained by authorized Ops users; roles list accepted",
+      "source": "Q-15",
+      "affected_requirements": [
+        "BR-09",
+        "access"
+      ]
+    },
+    {
+      "id": "DEC-015",
+      "decision": "64VB Pending auto-check with manual decision; owner HO OPS Finance",
+      "source": "Q-16",
+      "affected_requirements": [
+        "BR-11"
+      ]
+    },
+    {
+      "id": "DEC-016",
+      "decision": "Integration failure policy: fail-safe, retry, exception queue, idempotency, daily reconciliation; values engineering-owned",
+      "source": "Q-17",
+      "affected_requirements": [
+        "NFR",
+        "BR-05",
+        "BR-13",
+        "BR-16"
+      ]
+    },
+    {
+      "id": "DEC-017",
+      "decision": "Refund System captured at Case Initiation only and carried read-only; PPMC Charges removed",
+      "source": "Q-18",
+      "affected_requirements": [
+        "BR-01",
+        "BR-05"
+      ]
+    },
+    {
+      "id": "DEC-018",
+      "decision": "Maker-checker on DOA table changes",
+      "source": "Q-20",
+      "affected_requirements": [
+        "BR-09",
+        "access"
+      ]
+    },
+    {
+      "id": "DEC-019",
+      "decision": "Field editability rules as proposed in Q-21",
+      "source": "Q-21",
+      "affected_requirements": [
+        "field directory"
+      ]
+    },
+    {
+      "id": "DEC-020",
+      "decision": "Supporting document rules (formats, 10 MB, 10 files, malware scan, access, retention TBD)",
+      "source": "Q-22",
+      "affected_requirements": [
+        "BR-01",
+        "BR-16"
+      ]
+    },
+    {
+      "id": "DEC-021",
+      "decision": "Banca flag on IMD master, fallback configurable list",
+      "source": "Q-23",
+      "affected_requirements": [
+        "BR-03"
+      ]
+    },
+    {
+      "id": "DEC-022",
+      "decision": "Exit date, Exit finality and email notifications on Exit/payment",
+      "source": "Q-24",
+      "affected_requirements": [
+        "BR-15",
+        "BR-16"
+      ]
+    },
+    {
+      "id": "DEC-023",
+      "decision": "Remark History display; no reports/dashboards this release",
+      "source": "Q-25",
+      "affected_requirements": [
+        "BR-14"
+      ]
+    },
+    {
+      "id": "DEC-024",
+      "decision": "No second DOA approval level",
+      "source": "Q-27",
+      "affected_requirements": [
+        "BR-09",
+        "BR-10"
+      ]
+    },
+    {
+      "id": "DEC-025",
+      "decision": "No-match/conflicting DOA handling: hold in Refunding, alert maintainers, retry, audit",
+      "source": "Q-28",
+      "affected_requirements": [
+        "BR-09",
+        "BR-10"
+      ]
+    },
+    {
+      "id": "DEC-026",
+      "decision": "64VB applies only to Cheque/DD/Pay Order; other instruments go directly to HO OPS Finance",
+      "source": "Q-29",
+      "affected_requirements": [
+        "BR-10",
+        "BR-11"
+      ]
+    },
+    {
+      "id": "DEC-027",
+      "decision": "Group Health BM/ZM stage: HOD (Technical) approves above 25,00,000",
+      "source": "Q-19",
+      "affected_requirements": [
+        "BR-09",
+        "BR-10"
+      ]
+    },
+    {
+      "id": "DEC-028",
+      "decision": "Duplicate-refund guard: block a case if a selected receipt is linked to another open or completed refund WIN; release when earlier WIN ends rejected, discarded or bounced",
+      "source": "SUG-001",
+      "affected_requirements": [
+        "BR-01",
+        "BR-07"
+      ]
+    },
+    {
+      "id": "DEC-029",
+      "decision": "Segregation of duties: initiator or last editor cannot approve the same WIN at ZOI, BM/ZM, Refund Approval or HO OPS Finance; excluded from DOA pool for that WIN; blocked with message and recorded in Remark History",
+      "source": "SUG-002",
+      "affected_requirements": [
+        "BR-06",
+        "BR-09",
+        "BR-10",
+        "BR-12"
+      ]
+    },
+    {
+      "id": "DEC-030",
+      "decision": "Amount-change visibility: keep original entered amount, show both amounts and difference after Get Status, record in Remark History; DOA band evaluated on voucher amount",
+      "source": "SUG-003",
+      "affected_requirements": [
+        "BR-04",
+        "BR-09",
+        "BR-14"
+      ]
+    },
+    {
+      "id": "DEC-031",
+      "decision": "BRD v1.1 reflects the demo scope: Node.js, React and PostgreSQL only; external systems simulated; single instance; no backup; no malware scanning",
+      "source": "F-011, D-28",
+      "affected_requirements": [
+        "BR-023",
+        "NFR-002",
+        "NFR-010",
+        "OOS-008",
+        "OOS-009"
+      ]
+    },
+    {
+      "id": "DEC-032",
+      "decision": "Password policy 12 characters with upper, lower, digit; lockout 5 attempts for 15 minutes; admin reset forces change; 10-minute access tokens with revocable refresh",
+      "source": "Q-027",
+      "affected_requirements": [
+        "BR-021",
+        "BRULE-034",
+        "BRULE-036"
+      ]
+    },
+    {
+      "id": "DEC-033",
+      "decision": "User Administrator role manages users, roles, resets and Demo Controls; one seeded administrator",
+      "source": "Q-028, Q-029",
+      "affected_requirements": [
+        "BR-021",
+        "BR-023",
+        "BRULE-035",
+        "BRULE-038"
+      ]
+    },
+    {
+      "id": "DEC-034",
+      "decision": "Uploads checked by extension, size, count and declared type; no malware scan",
+      "source": "Q-030",
+      "affected_requirements": [
+        "BR-001",
+        "BRULE-029"
+      ]
+    },
+    {
+      "id": "DEC-035",
+      "decision": "Missing case files raise a missing-evidence flag, block approval and require re-upload",
+      "source": "DEC-014 (architecture review)",
+      "affected_requirements": [
+        "BR-022",
+        "BRULE-037"
+      ]
+    }
+  ],
+  "dependencies": [],
+  "approved_tbd": [],
+  "coverage": {
+    "business_requirements": {
+      "status": "confirmed",
+      "evidence": [
+        "F-002"
+      ]
+    },
+    "workflows": {
+      "status": "confirmed",
+      "evidence": [
+        "F-007",
+        "F-010"
+      ]
+    },
+    "field_directory": {
+      "status": "confirmed",
+      "evidence": [
+        "DEC-019",
+        "F-005"
+      ]
+    },
+    "doa_rules": {
+      "status": "confirmed",
+      "evidence": [
+        "DEC-011",
+        "DEC-012",
+        "DEC-013",
+        "DEC-024",
+        "DEC-025",
+        "DEC-027"
+      ]
+    },
+    "integrations": {
+      "status": "confirmed",
+      "evidence": [
+        "DEC-031",
+        "BRULE-038"
+      ]
+    },
+    "nfr": {
+      "status": "confirmed",
+      "evidence": [
+        "DEC-031",
+        "NFR-003",
+        "NFR-005",
+        "NFR-007",
+        "NFR-008"
+      ]
+    },
+    "access_matrix": {
+      "status": "confirmed",
+      "evidence": [
+        "DEC-033",
+        "DEC-014"
+      ]
+    }
+  },
+  "completion_audit": {
+    "frontier_empty": true,
+    "contradictions_resolved": true,
+    "critical_and_important_resolved": true,
+    "coverage_confirmed": true,
+    "acceptance_traceability_complete": true,
+    "decision_summary_confirmed": true,
+    "passed": true
+  },
+  "revision_log": [
+    "Session initialized; awaiting source requirements.",
+    "PDF source read; decision tree built; round R-01 issued.",
+    "R-01 answered (yes to all); workbook read; 7 decisions recorded; contradictions C-005..C-007 added; round R-02 (Q-09..Q-18) issued.",
+    "R-02 answered (recommended accepted); decisions DEC-008..DEC-017 recorded; outstanding Q-19 (BM/ZM approver >25L) and Q-20 (maker-checker); round R-03 (Q-19..Q-26) issued.",
+    "R-03 answered: DEC-018..DEC-023, OQ-001..OQ-004 approved TBD. Q-19 remains open (no designation given). Round R-04 issued (Q-19, Q-27..Q-29).",
+    "R-04: Q-27..Q-29 accepted (DEC-024..DEC-026); only Q-19 (BM/ZM approver above 25,00,000) remains open.",
+    "Q-19 answered (DEC-027); frontier empty; entering suggestion review; SUG-001 presented.",
+    "SUG-001 accepted (DEC-028); SUG-002 presented.",
+    "SUG-002 accepted (DEC-029); SUG-003 presented.",
+    "SUG-003 accepted (DEC-030); consolidated decision summary presented for confirmation.",
+    "Developer confirmed consolidated decision summary; completion audit passed; status ready-for-generation. Awaiting output format choice (docx/pdf).",
+    "Final BRD generated as PDF (53 pages, 20 BR, 137 FR, 33 BRULE, 54 AC); status Draft - Pending Client Review because OQ-001..OQ-004 approved TBD remain; post-generation OQ checkpoint presented.",
+    "Developer chose to proceed as-is with OQ-001..OQ-004 (low-priority TBD); BRD kept as Draft - Pending Client Review.",
+    "BRD reopened for demo-scope revision (status revision); round R-05 issued.",
+    "R-05 answered (recommended accepted); BRD v1.1 regenerated as PDF (60 pages, 23 BR, 157 FR, 40 BRULE, 64 AC); OQ-001..OQ-004 resolved so no TBD remains; status Final - Ready for Client Review."
+  ],
+  "final_brd_path": ".brd/gc-swift-refund-workflow-enhancement-brd.pdf",
+  "final_brd_format": "pdf"
+}

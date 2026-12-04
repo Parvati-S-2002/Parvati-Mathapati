@@ -1,0 +1,13 @@
+# AIDD update source
+# Where /aidd:update looks for new AIDD versions. Set by the AIDD maintainer in the master template.
+# Developers do not change this file.
+#
+# repo   = the central AIDD repository clone link (Bitbucket HTTPS or SSH), for example
+#          "https://bitbucket.org/<workspace>/aidd-template.git"
+#          Leave empty to turn update checks off.
+#          Never put a password or token in this link. Git signs in with the developer's own
+#          Bitbucket login (Git Credential Manager) or SSH key.
+# branch = the branch that holds LATEST and UPGRADE-NOTES.md (normally "main").
+
+repo = "git@ssh.bitbucket.org:vishwa-test/aidd-template.git"
+branch = "main"

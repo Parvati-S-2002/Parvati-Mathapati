@@ -1,0 +1,31 @@
+name = "GC Swift Refund Workflow Enhancement"
+version = "0.0.0"
+status = "active"
+path = "."
+tags = []
+
+[aidd]
+version = "2.4.12"
+
+[milestone]
+name = "None"
+version = "0.0.0"
+status = "not_started"
+phases = 0
+
+[phase]
+number = 0
+name = "None"
+status = "not_started"
+plans_completed = 0
+
+[loop]
+position = "IDLE"
+
+[satellite]
+groom = true
+
+[stats]
+total_plans = 0
+total_phases = 0
+last_activity = "2026-12-04T00:00:00+05:30"
